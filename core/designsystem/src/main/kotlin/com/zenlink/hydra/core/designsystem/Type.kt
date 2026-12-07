@@ -24,5 +24,5 @@ val HydraTypography = Typography(
 val HydraShapes = Shapes(
     small = RoundedCornerShape(8.dp),
     medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(24.dp),
 )

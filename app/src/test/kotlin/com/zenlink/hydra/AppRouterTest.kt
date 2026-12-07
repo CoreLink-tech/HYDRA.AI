@@ -15,9 +15,9 @@ class AppRouterTest {
     }
 
     @Test
-    fun bottomBarHiddenDuringOnboarding() {
+    fun bottomBarHiddenDuringOnboardingAndChat() {
         assertFalse(AppRouter.showsBottomBar(Route.Onboarding))
-        assertTrue(AppRouter.showsBottomBar(Route.Chat))
+        assertFalse(AppRouter.showsBottomBar(Route.Chat))
         assertTrue(AppRouter.showsBottomBar(Route.Models))
         assertTrue(AppRouter.showsBottomBar(Route.Settings))
     }

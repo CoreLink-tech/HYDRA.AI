@@ -19,6 +19,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -57,6 +58,12 @@ class ChatViewModel(
 
     init {
         initialChatId?.let { observeHistory(it) }
+        viewModelScope.launch {
+            settings.observe().collect { value ->
+                val activeName = value.activeModelId?.let { ModelCatalog.byId(it)?.displayName }
+                _state.update { it.copy(modelName = activeName) }
+            }
+        }
     }
 
     fun send(text: String) {
@@ -68,6 +75,18 @@ class ChatViewModel(
     /** Stops the reply in progress. The partial text is kept and marked STOPPED. */
     fun stop() {
         if (_state.value.generating) turn?.cancel()
+    }
+
+    /** Starts a fresh conversation without removing any saved messages. */
+    fun startNewChat() {
+        turn?.cancel()
+        historyJob?.cancel()
+        historyJob = null
+        liveId = null
+        liveReply = null
+        dbMessages = emptyList()
+        lastPersistMs = 0L
+        _state.value = ChatUiState(modelName = _state.value.modelName)
     }
 
     fun dismissNotice() = _state.update { it.copy(notice = null) }
