@@ -19,8 +19,8 @@ object AppRouter {
     fun startRoute(onboardingComplete: Boolean): Route =
         if (onboardingComplete) Route.Chat else Route.Onboarding
 
-    /** Bottom bar is hidden during onboarding so the user cannot skip the flow. */
-    fun showsBottomBar(route: Route): Boolean = route != Route.Onboarding
+    /** Chat uses a minimal drawer; tabs remain visible on the model and settings screens. */
+    fun showsBottomBar(route: Route): Boolean = route != Route.Onboarding && route != Route.Chat
 
     /** Shown when the network is gone. Offline chat stays available with a downloaded model. */
     fun offlineIndicator(online: Boolean, hasDownloadedModel: Boolean): String? = when {

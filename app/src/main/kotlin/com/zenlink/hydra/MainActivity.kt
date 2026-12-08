@@ -88,7 +88,7 @@ private fun HydraRoot(online: Boolean) {
 
     Scaffold(
         bottomBar = {
-            if (AppRouter.tabFor(current) != null) {
+            if (AppRouter.tabFor(current)?.let { AppRouter.showsBottomBar(it) } == true) {
                 NavigationBar {
                     Route.tabs.forEach { tab ->
                         NavigationBarItem(
@@ -103,7 +103,9 @@ private fun HydraRoot(online: Boolean) {
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            AppRouter.offlineIndicator(online, hasModel)?.let { Text(it) }
+            if (current != Route.Chat.path) {
+                AppRouter.offlineIndicator(online, hasModel)?.let { Text(it) }
+            }
             NavHost(navController = nav, startDestination = start) {
                 composable(Route.Onboarding.path) {
                     val vm: OnboardingViewModel = viewModel(factory = factory {
@@ -123,8 +125,8 @@ private fun HydraRoot(online: Boolean) {
                     })
                     ChatScreen(
                         viewModel = vm,
-                        onBack = { nav.popBackStack() },
                         onOpenModels = { nav.navigate(Route.Models.path) },
+                        onOpenSettings = { nav.navigate(Route.Settings.path) },
                     )
                 }
                 composable(Route.Models.path) {
