@@ -47,6 +47,9 @@ Pre-tag engineering snapshot (superseded by 0.1.0 documentation polish).
 
 ## [Unreleased]
 
+### Fixed
+- Load SQLCipher's native libraries before Room opens the encrypted database, preventing startup crashes with `UnsatisfiedLinkError`.
+
 ### Changed
 - Refreshed the Android chat screen with an OLED-black, minimal layout, a navigation drawer, and a compact local-first composer.
 - Updated the shared Android palette and system bars to grayscale black while leaving the existing app logo untouched.
