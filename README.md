@@ -41,6 +41,8 @@ docker compose up -d
 
 For a full Android debug APK (needs SDK/NDK): `bash scripts/vendor-llama.sh && ./gradlew assembleDebug`.
 
+Hydra Desktop is developed separately under [`desktop/`](desktop/README.md). Its GitHub Actions release matrix targets Windows x86, x64, and ARM64, plus macOS Intel and Apple Silicon, with OS/architecture in every asset name. Desktop installers are preview builds; Windows packages are unsigned, while macOS bundles use ad-hoc signing without Developer ID notarization.
+
 ## Key features
 
 - Fully offline chat after one model download
@@ -87,6 +89,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for data flows and security boundaries.
 - Kotlin 2.0, AGP 8.7, Compose BOM 2024.12, Room 2.6, SQLCipher, OkHttp, WorkManager, Play Billing
 - llama.cpp (vendored at tag b10232 via script; **not** committed)
 - Next.js 16, React 19, Drizzle ORM, Turso/libsql
+- Hydra Desktop: Tauri 2, React, Rust, and a per-platform llama.cpp local runtime
 
 ## Prerequisites
 
