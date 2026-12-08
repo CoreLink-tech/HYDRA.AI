@@ -44,8 +44,12 @@ abstract class HydraDatabase : RoomDatabase() {
          * derived from the Keystore-wrapped passphrase in [KeyProvider].
          */
         fun open(context: Context): HydraDatabase {
-            val passphrase = KeyProvider(context).passphrase()
-            return Room.databaseBuilder(context.applicationContext, HydraDatabase::class.java, DB_NAME)
+            val appContext = context.applicationContext
+            // SQLCipher Android bundles its JNI library but requires applications to load it
+            // explicitly before Room first opens the database.
+            System.loadLibrary("sqlcipher")
+            val passphrase = KeyProvider(appContext).passphrase()
+            return Room.databaseBuilder(appContext, HydraDatabase::class.java, DB_NAME)
                 .openHelperFactory(SupportOpenHelperFactory(passphrase))
                 .addMigrations(*migrations)
                 .build()
