@@ -19,6 +19,9 @@ on:
       - 'scripts/**'
       - '.github/workflows/build-apk.yml'
 
+permissions:
+  contents: read
+
 jobs:
   build-debug-apk:
     name: assembleDebug
@@ -69,11 +72,24 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish release asset on debug-build tags
-        if: startsWith(github.ref, 'refs/tags/debug-build-')
+  publish-debug-release:
+    name: Publish debug APK pre-release
+    if: startsWith(github.ref, 'refs/tags/debug-build-')
+    needs: build-debug-apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: hydra-debug-apk
+          path: release
+
+      - name: Publish release asset
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ steps.apk.outputs.path }}
+          files: release/*.apk
           name: Debug build ${{ github.ref_name }}
           body: |
             Automated debug APK for `${{ github.ref_name }}`.
