@@ -14,11 +14,13 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -33,6 +35,8 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,13 +59,13 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenlink.hydra.core.designsystem.HydraCard
 import com.zenlink.hydra.core.designsystem.Ink1
 import com.zenlink.hydra.core.designsystem.Ink2
+import com.zenlink.hydra.core.designsystem.LocalSignal
 import com.zenlink.hydra.core.model.ChatMessage
 import com.zenlink.hydra.core.model.MessageRole
 import com.zenlink.hydra.core.model.MessageStatus
@@ -136,12 +140,19 @@ fun ChatScreen(
                     }
                     Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
                         Text("Hydra", style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            text = state.modelName ?: "On-device model",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Surface(
+                                modifier = Modifier.size(6.dp),
+                                shape = CircleShape,
+                                color = LocalSignal,
+                            ) {}
+                            Text(
+                                text = state.modelName ?: "On-device model",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
                     }
                     IconButton(onClick = {
                         draft = ""
@@ -192,7 +203,7 @@ fun ChatScreen(
                 }
 
                 if (state.messages.isEmpty()) {
-                    EmptyChat(modifier = Modifier.weight(1f))
+                    EmptyChat(modifier = Modifier.weight(1f), onOpenModels = onOpenModels)
                 } else {
                     LazyColumn(
                         state = listState,
@@ -243,11 +254,7 @@ private fun MessageLine(message: ChatMessage) {
             ) {
                 Text(
                     text = message.content,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontFamily = FontFamily.Cursive,
-                        fontSize = 19.sp,
-                        lineHeight = 26.sp,
-                    ),
+                    style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
                 )
             }
@@ -262,11 +269,7 @@ private fun MessageLine(message: ChatMessage) {
                 } else {
                     Text(
                         text = message.content,
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            fontFamily = FontFamily.Cursive,
-                            fontSize = 19.sp,
-                            lineHeight = 27.sp,
-                        ),
+                        style = MaterialTheme.typography.bodyLarge,
                     )
                 }
                 if (message.status == MessageStatus.COMPLETE) {
@@ -314,23 +317,14 @@ private fun Composer(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp, max = 140.dp),
                 enabled = !generating,
                 maxLines = 5,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontFamily = FontFamily.Cursive,
-                    fontSize = 19.sp,
-                    lineHeight = 26.sp,
-                ),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 decorationBox = { innerTextField ->
                     Box {
                         if (draft.isEmpty()) {
                             Text(
-                                text = "Type your message here",
-                                style = MaterialTheme.typography.bodyLarge.copy(
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontFamily = FontFamily.Cursive,
-                                    fontSize = 19.sp,
-                                ),
+                                text = "Message Hydra",
+                                style = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
                             )
                         }
                         innerTextField()
@@ -405,23 +399,34 @@ private fun NoticeBar(text: String, onDismiss: () -> Unit, onOpenModels: () -> U
 }
 
 @Composable
-private fun EmptyChat(modifier: Modifier = Modifier) {
+private fun EmptyChat(modifier: Modifier = Modifier, onOpenModels: () -> Unit) {
     Column(
         modifier = modifier.fillMaxWidth().padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
-            text = "Start a private chat",
-            style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Cursive, fontSize = 21.sp),
+            text = "A private space to think.",
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 28.sp),
             textAlign = TextAlign.Center,
         )
         Text(
-            text = "Your messages stay on this phone.",
-            style = MaterialTheme.typography.bodyMedium,
+            text = "Your chats stay on this phone.",
+            style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.padding(top = 12.dp),
         )
+        Button(
+            onClick = onOpenModels,
+            modifier = Modifier.padding(top = 22.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Ink2,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+            shape = CircleShape,
+        ) {
+            Text("Choose a model", style = MaterialTheme.typography.labelLarge)
+        }
     }
 }
