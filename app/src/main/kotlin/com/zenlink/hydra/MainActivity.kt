@@ -16,6 +16,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -48,7 +50,23 @@ import kotlinx.coroutines.flow.first
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { HydraTheme { HydraRoot(isOnline(this)) } }
+        setContent {
+            HydraTheme {
+                val pendingCrash = remember { mutableStateOf(LocalCrashLog.read(this@MainActivity)) }
+                val report = pendingCrash.value
+                if (report != null) {
+                    CrashReportScreen(
+                        report = report,
+                        onContinue = {
+                            LocalCrashLog.clear(this@MainActivity)
+                            pendingCrash.value = null
+                        },
+                    )
+                } else {
+                    HydraRoot(isOnline(this@MainActivity))
+                }
+            }
+        }
     }
 
     private fun isOnline(context: Context): Boolean {

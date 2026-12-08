@@ -26,6 +26,12 @@ import com.zenlink.hydra.core.sharing.NoOpNearbyShareTransport
  * Nearby: [NoOpNearbyShareTransport] until Play Nearby is verified on device.
  */
 class HydraApp : Application(), AppContainer {
+    override fun onCreate() {
+        super.onCreate()
+        LocalCrashLog.install(this)
+        LocalCrashLog.capturePreviousProcessExit(this)
+    }
+
     override val database: HydraDatabase by lazy { HydraDatabase.open(this) }
     override val chats: ChatRepository by lazy { ChatRepository(database.chatDao(), database.messageDao()) }
     override val models: ModelRepository by lazy { ModelRepository(database.modelDao()) }
