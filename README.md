@@ -4,14 +4,30 @@
 [![Release](https://img.shields.io/github/v/release/CoreLink-tech/HYDRA.AI?include_prereleases)](https://github.com/CoreLink-tech/HYDRA.AI/releases)
 [![License](https://img.shields.io/badge/license-BSL%201.1-blue.svg)](LICENSE)
 
-**Private, on-device AI chat for Android.**
+**Private, on-device AI chat for Android, Windows, and macOS.**
 
-Hydra.AI runs a small language model entirely on your phone via llama.cpp. After the model is downloaded once, chat works offline and nothing you type leaves the device. Optional conversation sharing uses end-to-end encryption: the key is generated on-device and travels only in the link fragment, so the relay stores ciphertext it cannot read.
+Hydra.AI runs language models locally through llama.cpp. Android runs the model on your phone. Hydra Desktop runs it on Windows and macOS through a local llama.cpp runtime. Provide a compatible GGUF model; model files are not included in the app installers. Optional Android conversation sharing uses end-to-end encryption: the key is generated on-device and travels only in the link fragment, so the relay stores ciphertext it cannot read.
 
-> **Status: engineering alpha (v0.1.0)**  
-> Core modules, feature shells, unit tests, CI, and documentation are in place.  
+> **Status: engineering alpha and desktop preview.**
+> The Android debug APK and five desktop architecture builds are available as GitHub prereleases.
 > Production model hosting, Play Billing products, the share relay deployment, and full on-device UI verification are **not** complete. See [Known limitations](#known-limitations).
 
+## Downloads
+
+- [Android debug APK — Build 13](https://github.com/CoreLink-tech/HYDRA.AI/releases/download/debug-build-13/app-debug.apk) ([release notes](https://github.com/CoreLink-tech/HYDRA.AI/releases/tag/debug-build-13)). This debug prerelease includes the SQLCipher startup fix and is not a production-signed Play Store build.
+- [Hydra Desktop for Windows and macOS](https://github.com/CoreLink-tech/HYDRA.AI/releases/tag/desktop-v0.1.0-preview.1). The release contains the installers listed below.
+
+Choose the desktop download that matches your computer:
+
+- **Windows x86:** 32-bit Intel/AMD Windows. Choose the `.msi` or `-setup.exe` installer.
+- **Windows x64:** 64-bit Intel/AMD Windows; the usual choice for Intel/AMD Windows laptops. Choose the `.msi` or `-setup.exe` installer.
+- **Windows ARM64:** ARM-based Windows laptops and devices. Choose the `.msi` or `-setup.exe` installer.
+- **macOS Intel:** `Hydra-Desktop-macOS-Intel.dmg`.
+- **macOS Apple Silicon:** `Hydra-Desktop-macOS-Apple-Silicon.dmg` for M-series Macs.
+
+On Windows, open the matching installer and follow its prompts, then launch Hydra Desktop from the Start menu. On macOS, open the matching DMG, drag Hydra Desktop into Applications, and launch it from there. These are preview builds: Windows packages are unsigned, and macOS packages are not notarized. The operating system may show security warnings. Install only if you trust the source and accept these preview-build limitations.
+
+Hydra Desktop does not include a model. Download a compatible GGUF model separately and select one that fits your device's memory and storage. The app installers were built successfully in GitHub Actions, but have not been tested on every laptop or hardware configuration.
 
 ## Quick verification (fresh clone)
 
@@ -41,7 +57,7 @@ docker compose up -d
 
 For a full Android debug APK (needs SDK/NDK): `bash scripts/vendor-llama.sh && ./gradlew assembleDebug`.
 
-Hydra Desktop is developed separately under [`desktop/`](desktop/README.md). Its GitHub Actions release matrix targets Windows x86, x64, and ARM64, plus macOS Intel and Apple Silicon, with OS/architecture in every asset name. Desktop installers are preview builds; Windows packages are unsigned, while macOS bundles use ad-hoc signing without Developer ID notarization.
+Hydra Desktop is developed separately under [`desktop/`](desktop/README.md). Its GitHub Actions release matrix targets Windows x86, x64, and ARM64, plus macOS Intel and Apple Silicon. Every release asset identifies its operating system and architecture.
 
 ## Key features
 
@@ -184,7 +200,7 @@ Details: [NOTES.md](NOTES.md).
 ## Release
 
 See [RELEASE.md](RELEASE.md) and [CHANGELOG.md](CHANGELOG.md).  
-Latest engineering alpha: **v0.1.0**.
+Available builds: [Android debug build 13](https://github.com/CoreLink-tech/HYDRA.AI/releases/tag/debug-build-13) and [Hydra Desktop preview 0.1.0](https://github.com/CoreLink-tech/HYDRA.AI/releases/tag/desktop-v0.1.0-preview.1).
 
 ## Roadmap
 
