@@ -96,6 +96,7 @@ jobs:
           -DLLAMA_BUILD_EXAMPLES=OFF
           -DLLAMA_BUILD_TOOLS=ON
           -DLLAMA_BUILD_UI=OFF
+          -DLLAMA_USE_PREBUILT_UI=OFF
 
       - name: Configure llama.cpp on Windows ARM64 with Clang
         if: matrix.rust-target == 'aarch64-pc-windows-msvc'
@@ -110,6 +111,7 @@ jobs:
           -DLLAMA_BUILD_EXAMPLES=OFF
           -DLLAMA_BUILD_TOOLS=ON
           -DLLAMA_BUILD_UI=OFF
+          -DLLAMA_USE_PREBUILT_UI=OFF
 
       - name: Configure llama.cpp on macOS
         if: matrix.os == 'macos'
@@ -124,6 +126,7 @@ jobs:
           -DLLAMA_BUILD_EXAMPLES=OFF
           -DLLAMA_BUILD_TOOLS=ON
           -DLLAMA_BUILD_UI=OFF
+          -DLLAMA_USE_PREBUILT_UI=OFF
 
       - name: Build and stage llama-server on Windows
         if: matrix.os == 'windows'
