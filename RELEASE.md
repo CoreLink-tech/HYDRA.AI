@@ -37,6 +37,14 @@ Outputs:
 - `app/build/outputs/apk/release/app-release.apk` (when signed)
 - `app/build/outputs/bundle/release/app-release.aab` (when signed)
 
+## Hydra Desktop preview releases
+
+Desktop builds are versioned independently in `desktop/package.json` and `desktop/src-tauri/Cargo.toml`. The `.github/workflows/release-desktop.yml` matrix packages Windows x86, x64, and ARM64 installers, plus separate macOS Intel and Apple Silicon disk images. Asset names include the operating system and processor architecture; the GitHub Release body repeats the mapping.
+
+Pull requests run the desktop matrix for validation. After review and merge, pushing a `desktop-v*` tag builds the same five targets and publishes a GitHub prerelease. For example, `desktop-v0.1.0` creates “Hydra Desktop Preview desktop-v0.1.0”. Windows packages are unsigned and may show a SmartScreen warning. macOS bundles use ad-hoc signing without Apple Developer ID notarization, so macOS may require approval in Privacy & Security.
+
+See [`desktop/README.md`](desktop/README.md) for the model-import workflow, platform-specific filenames, and desktop limitations. GGUF models are not included in installer assets.
+
 ## Pre-release checklist
 
 - [ ] CHANGELOG.md updated for this version

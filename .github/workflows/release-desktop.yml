@@ -1,0 +1,228 @@
+name: Build Hydra Desktop
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/release-desktop.yml'
+  push:
+    tags:
+      - 'desktop-v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build-desktop:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x86 (32-bit Intel/AMD)
+            platform: windows-2025
+            rust-target: i686-pc-windows-msvc
+            cmake-arch: Win32
+            asset-suffix: Windows-x86
+            asset-id: windows-x86
+            os: windows
+          - name: Windows x64 (64-bit Intel/AMD)
+            platform: windows-2025
+            rust-target: x86_64-pc-windows-msvc
+            cmake-arch: x64
+            asset-suffix: Windows-x64
+            asset-id: windows-x64
+            os: windows
+          - name: Windows ARM64
+            platform: windows-11-arm
+            rust-target: aarch64-pc-windows-msvc
+            cmake-arch: ARM64
+            asset-suffix: Windows-ARM64
+            asset-id: windows-arm64
+            os: windows
+          - name: macOS Intel
+            platform: macos-15-intel
+            rust-target: x86_64-apple-darwin
+            cmake-arch: x86_64
+            asset-suffix: macOS-Intel
+            asset-id: macos-intel
+            os: macos
+          - name: macOS Apple Silicon
+            platform: macos-15
+            rust-target: aarch64-apple-darwin
+            cmake-arch: arm64
+            asset-suffix: macOS-Apple-Silicon
+            asset-id: macos-apple-silicon
+            os: macos
+
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-target }}
+
+      - name: Install CMake on macOS
+        if: matrix.os == 'macos'
+        run: brew install cmake
+
+      - name: Fetch pinned llama.cpp source
+        run: git clone --depth 1 --branch b10232 https://github.com/ggml-org/llama.cpp desktop/llama.cpp
+
+      - name: Configure llama.cpp on Windows x86 and x64
+        if: matrix.os == 'windows' && matrix.rust-target != 'aarch64-pc-windows-msvc'
+        run: >-
+          cmake -S desktop/llama.cpp -B desktop/llama-build
+          -A ${{ matrix.cmake-arch }}
+          -DCMAKE_BUILD_TYPE=Release
+          -DGGML_NATIVE=OFF
+          -DGGML_BMI2=${{ matrix.rust-target != 'i686-pc-windows-msvc' }}
+          -DGGML_OPENMP=OFF
+          -DLLAMA_BUILD_SERVER=ON
+          -DLLAMA_BUILD_TESTS=OFF
+          -DLLAMA_BUILD_EXAMPLES=OFF
+          -DLLAMA_BUILD_TOOLS=ON
+          -DLLAMA_BUILD_UI=OFF
+          -DLLAMA_USE_PREBUILT_UI=OFF
+
+      - name: Configure llama.cpp on Windows ARM64 with Clang
+        if: matrix.rust-target == 'aarch64-pc-windows-msvc'
+        run: >-
+          cmake -S desktop/llama.cpp -B desktop/llama-build
+          -A ARM64 -T ClangCL
+          -DCMAKE_BUILD_TYPE=Release
+          -DGGML_NATIVE=OFF
+          -DGGML_OPENMP=OFF
+          -DLLAMA_BUILD_SERVER=ON
+          -DLLAMA_BUILD_TESTS=OFF
+          -DLLAMA_BUILD_EXAMPLES=OFF
+          -DLLAMA_BUILD_TOOLS=ON
+          -DLLAMA_BUILD_UI=OFF
+          -DLLAMA_USE_PREBUILT_UI=OFF
+
+      - name: Configure llama.cpp on macOS
+        if: matrix.os == 'macos'
+        run: >-
+          cmake -S desktop/llama.cpp -B desktop/llama-build
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_OSX_ARCHITECTURES=${{ matrix.cmake-arch }}
+          -DGGML_NATIVE=OFF
+          -DGGML_OPENMP=OFF
+          -DLLAMA_BUILD_SERVER=ON
+          -DLLAMA_BUILD_TESTS=OFF
+          -DLLAMA_BUILD_EXAMPLES=OFF
+          -DLLAMA_BUILD_TOOLS=ON
+          -DLLAMA_BUILD_UI=OFF
+          -DLLAMA_USE_PREBUILT_UI=OFF
+
+      - name: Build and stage llama-server on Windows
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: |
+          cmake --build desktop/llama-build --config Release --parallel --target llama-server
+          $server = Get-ChildItem -Path desktop/llama-build -Filter llama-server.exe -Recurse | Select-Object -First 1
+          if (-not $server) { throw 'llama-server.exe was not produced' }
+          New-Item -ItemType Directory -Force desktop/src-tauri/binaries | Out-Null
+          Copy-Item $server.FullName "desktop/src-tauri/binaries/llama-server-${{ matrix.rust-target }}.exe"
+
+      - name: Build and stage llama-server on macOS
+        if: matrix.os == 'macos'
+        run: |
+          cmake --build desktop/llama-build --config Release --parallel --target llama-server
+          SERVER="$(find desktop/llama-build -type f -name llama-server -perm -111 -print -quit)"
+          test -n "$SERVER" || { echo 'llama-server was not produced'; exit 1; }
+          mkdir -p desktop/src-tauri/binaries
+          cp "$SERVER" "desktop/src-tauri/binaries/llama-server-${{ matrix.rust-target }}"
+          chmod +x "desktop/src-tauri/binaries/llama-server-${{ matrix.rust-target }}"
+
+      - name: Install desktop frontend dependencies
+        working-directory: desktop
+        run: npm ci
+
+      - name: Typecheck and build frontend
+        working-directory: desktop
+        run: npm run build
+
+      - name: Package desktop application
+        working-directory: desktop
+        run: npm run tauri:build -- --target ${{ matrix.rust-target }}
+
+      - name: Collect Windows installers
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: |
+          $out = 'desktop-release'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $bundle = "desktop/src-tauri/target/${{ matrix.rust-target }}/release/bundle"
+          $msi = Get-ChildItem -Path "$bundle/msi" -Filter *.msi -ErrorAction SilentlyContinue | Select-Object -First 1
+          $nsis = Get-ChildItem -Path "$bundle/nsis" -Filter *.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $msi -or -not $nsis) { throw 'Expected both MSI and NSIS Windows installers' }
+          Copy-Item $msi.FullName "$out/Hydra-Desktop-${{ matrix.asset-suffix }}.msi"
+          Copy-Item $nsis.FullName "$out/Hydra-Desktop-${{ matrix.asset-suffix }}-setup.exe"
+
+      - name: Collect macOS disk image
+        if: matrix.os == 'macos'
+        run: |
+          mkdir -p desktop-release
+          DMG="$(find "desktop/src-tauri/target/${{ matrix.rust-target }}/release/bundle/dmg" -maxdepth 1 -type f -name '*.dmg' -print -quit)"
+          test -n "$DMG" || { echo 'Expected a macOS DMG installer'; exit 1; }
+          cp "$DMG" "desktop-release/Hydra-Desktop-${{ matrix.asset-suffix }}.dmg"
+
+      - name: Upload architecture-labeled build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hydra-desktop-${{ matrix.asset-id }}
+          path: desktop-release/*
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-desktop-release:
+    name: Publish labeled GitHub prerelease
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    needs: build-desktop
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all platform installers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: hydra-desktop-*
+          path: desktop-release
+          merge-multiple: true
+
+      - name: Publish desktop prerelease
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Hydra Desktop Preview ${{ github.ref_name }}
+          files: desktop-release/*
+          body: |
+            Hydra Desktop preview release for Windows and macOS.
+
+            ## Select the correct download
+            - `Hydra-Desktop-Windows-x86.msi` or `Hydra-Desktop-Windows-x86-setup.exe` — 32-bit Intel/AMD Windows.
+            - `Hydra-Desktop-Windows-x64.msi` or `Hydra-Desktop-Windows-x64-setup.exe` — 64-bit Intel/AMD Windows.
+            - `Hydra-Desktop-Windows-ARM64.msi` or `Hydra-Desktop-Windows-ARM64-setup.exe` — ARM64 Windows devices.
+            - `Hydra-Desktop-macOS-Intel.dmg` — Intel Macs.
+            - `Hydra-Desktop-macOS-Apple-Silicon.dmg` — Apple Silicon Macs (M-series).
+
+            Windows users receive both MSI and setup EXE installers for each architecture. The installer files carry the architecture in the filename.
+
+            This is a preview build. Windows packages are unsigned and may display a SmartScreen warning. macOS bundles use ad-hoc signing without an Apple Developer ID and are not notarized; macOS may require approval in Privacy & Security. Bring your own compatible GGUF model; model files are not bundled.
+          draft: false
+          prerelease: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
