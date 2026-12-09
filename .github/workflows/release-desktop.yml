@@ -58,7 +58,7 @@ jobs:
             os: macos
 
     runs-on: ${{ matrix.platform }}
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -82,11 +82,25 @@ jobs:
       - name: Fetch pinned llama.cpp source
         run: git clone --depth 1 --branch b10232 https://github.com/ggml-org/llama.cpp desktop/llama.cpp
 
-      - name: Configure llama.cpp on Windows
-        if: matrix.os == 'windows'
+      - name: Configure llama.cpp on Windows x86 and x64
+        if: matrix.os == 'windows' && matrix.rust-target != 'aarch64-pc-windows-msvc'
         run: >-
           cmake -S desktop/llama.cpp -B desktop/llama-build
           -A ${{ matrix.cmake-arch }}
+          -DCMAKE_BUILD_TYPE=Release
+          -DGGML_NATIVE=OFF
+          -DGGML_BMI2=${{ matrix.rust-target != 'i686-pc-windows-msvc' }}
+          -DGGML_OPENMP=OFF
+          -DLLAMA_BUILD_SERVER=ON
+          -DLLAMA_BUILD_TESTS=OFF
+          -DLLAMA_BUILD_EXAMPLES=OFF
+          -DLLAMA_BUILD_TOOLS=ON
+
+      - name: Configure llama.cpp on Windows ARM64 with Clang
+        if: matrix.rust-target == 'aarch64-pc-windows-msvc'
+        run: >-
+          cmake -S desktop/llama.cpp -B desktop/llama-build
+          -A ARM64 -T ClangCL
           -DCMAKE_BUILD_TYPE=Release
           -DGGML_NATIVE=OFF
           -DGGML_OPENMP=OFF
