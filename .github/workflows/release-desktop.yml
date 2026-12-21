@@ -16,6 +16,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: hydra-windows-android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-desktop:
     name: ${{ matrix.name }}
