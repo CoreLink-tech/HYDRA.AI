@@ -44,20 +44,6 @@ jobs:
             asset-suffix: Windows-ARM64
             asset-id: windows-arm64
             os: windows
-          - name: macOS Intel
-            platform: macos-15-intel
-            rust-target: x86_64-apple-darwin
-            cmake-arch: x86_64
-            asset-suffix: macOS-Intel
-            asset-id: macos-intel
-            os: macos
-          - name: macOS Apple Silicon
-            platform: macos-15
-            rust-target: aarch64-apple-darwin
-            cmake-arch: arm64
-            asset-suffix: macOS-Apple-Silicon
-            asset-id: macos-apple-silicon
-            os: macos
 
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 360
@@ -286,6 +272,8 @@ jobs:
           cache: gradle
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - name: Install Android native toolchain
         run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
       - name: Vendor pinned llama.cpp
@@ -370,16 +358,15 @@ jobs:
             desktop-release/*
             android-release/*
           body: |
-            Hydra cross-platform preview release for Windows, macOS and Android.
+            Hydra Windows and Android preview release.
 
             ## Select the correct download
             - `Hydra-Desktop-Windows-x86.msi` or `Hydra-Desktop-Windows-x86-setup.exe` — 32-bit Intel/AMD Windows.
             - `Hydra-Desktop-Windows-x64.msi` or `Hydra-Desktop-Windows-x64-setup.exe` — 64-bit Intel/AMD Windows.
             - `Hydra-Desktop-Windows-ARM64.msi` or `Hydra-Desktop-Windows-ARM64-setup.exe` — ARM64 Windows devices.
-            - `Hydra-Desktop-macOS-Intel.dmg` — Intel Macs.
-            - `Hydra-Desktop-macOS-Apple-Silicon.dmg` — Apple Silicon Macs (M-series).
+            - `Hydra.AI-debug.apk` — Android debug APK for emulator/device validation.
 
-            Windows users receive both MSI and setup EXE installers for each architecture. The installer files carry the architecture in the filename.
+            Windows users receive both MSI and setup EXE installers for each architecture. The installer files carry the architecture in the filename. The Android APK is a CI preview build.
 
             This is a preview build. Windows packages are unsigned and may display a SmartScreen warning. macOS bundles use ad-hoc signing without an Apple Developer ID and are not notarized; macOS may require approval in Privacy & Security. Bring your own compatible GGUF model; model files are not bundled.
           draft: false
