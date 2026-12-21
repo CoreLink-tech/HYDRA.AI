@@ -213,7 +213,7 @@ jobs:
           if (-not $installer) { throw 'Windows x64 installer was not collected' }
           $process = Start-Process $installer.FullName -ArgumentList '/S' -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "Installer exited with $($process.ExitCode)" }
-          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'Hydra Desktop.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          $exe = Get-ChildItem "$env:LOCALAPPDATA" -Recurse -Filter 'Hydra Desktop.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $exe) { throw 'Installed Hydra Desktop executable was not found' }
           "APP_EXE=$($exe.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
