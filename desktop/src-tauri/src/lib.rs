@@ -124,6 +124,14 @@ async fn start_model(
     }
 }
 
+/// CI-only hook. Normal users continue to choose a local GGUF through the file picker.
+#[tauri::command]
+fn ci_model_path() -> Option<String> {
+    std::env::var("HYDRA_CI_MODEL_PATH")
+        .ok()
+        .filter(|path| !path.trim().is_empty())
+}
+
 #[tauri::command]
 fn stop_model(state: tauri::State<'_, ModelState>) -> Result<(), String> {
     stop_model_inner(&state)
@@ -273,6 +281,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
         .invoke_handler(tauri::generate_handler![
+            ci_model_path,
             start_model,
             stop_model,
             chat_completion,

@@ -19,6 +19,21 @@ function App() {
     invoke<ChatMessage[]>("load_history")
       .then(setMessages)
       .catch(() => setNotice("Secure conversation storage is unavailable on this device."));
+
+    invoke<string | null>("ci_model_path").then((path) => {
+      if (!path) return;
+      setModelPath(path);
+      setModelStatus("loading");
+      return invoke<number>("start_model", { modelPath: path })
+        .then(() => {
+          setModelStatus("ready");
+          setNotice("Model loaded locally. Prompts and replies stay on this computer.");
+        })
+        .catch((error) => {
+          setModelStatus("empty");
+          setNotice(String(error));
+        });
+    }).catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -95,7 +110,7 @@ function App() {
           <span className="nav-icon">◫</span><span>Chat</span><span className="nav-dot" />
         </button>
         <div className="sidebar-section-label model-label">LOCAL MODEL</div>
-        <button className="model-picker" type="button" onClick={() => void chooseModel()}>
+        <button className="model-picker" type="button" onClick={() => void chooseModel()} aria-label="Choose local model">
           <span className="model-glyph">◇</span>
           <span className="model-picker-copy"><strong>{modelPath ? fileName(modelPath) : "Choose a model"}</strong><small>{modelPath ? "GGUF · on this device" : "Open a local GGUF file"}</small></span>
           <span className="plus">+</span>
@@ -125,7 +140,7 @@ function App() {
               <div className="eyebrow">YOUR PRIVATE AI WORKSPACE</div>
               <h1>Think locally.<br /><em>Keep everything yours.</em></h1>
               <p>Choose a GGUF model on your computer to start a private, offline conversation.</p>
-              <button className="primary-button" type="button" onClick={() => void chooseModel()}><span>＋</span> Choose local model</button>
+              <button className="primary-button" type="button" onClick={() => void chooseModel()} aria-label="Choose local model"><span>＋</span> Choose local model</button>
               <div className="welcome-footnote"><span>01</span> Select a .gguf file <b /> <span>02</span> Chat stays on this device</div>
             </div>
           ) : (
@@ -144,7 +159,7 @@ function App() {
         <div className="composer-wrap">
           {notice && <div className={`notice ${notice.startsWith("Could not") || notice.includes("unavailable") ? "notice-error" : ""}`}>{notice}</div>}
           <form className="composer" onSubmit={(event) => void submit(event)}>
-            <textarea value={draft} onChange={(event) => setDraft(event.currentTarget.value)} onKeyDown={handleKeyDown} placeholder={modelStatus === "ready" ? "Message Hydra…" : "Load a local model to begin"} disabled={modelStatus !== "ready" || busy} rows={1} />
+            <textarea data-testid="chat-input" value={draft} onChange={(event) => setDraft(event.currentTarget.value)} onKeyDown={handleKeyDown} placeholder={modelStatus === "ready" ? "Message Hydra…" : "Load a local model to begin"} disabled={modelStatus !== "ready" || busy} rows={1} />
             <div className="composer-footer"><span>Enter to send <b>·</b> Shift + Enter for a new line</span><button className="send-button" type="submit" disabled={!draft.trim() || busy || modelStatus !== "ready"} aria-label="Send message"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 10 16 4.5l-3.1 11-2.7-4.2L3.5 10Z" /><path d="m10.2 11.3 5.8-6.8" /></svg></button></div>
           </form>
           <div className="composer-caption">Hydra runs locally. Responses may be inaccurate; review important information.</div>

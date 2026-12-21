@@ -1,4 +1,4 @@
-name: Build Hydra Desktop
+name: Hydra Cross-Platform CI and Release
 
 on:
   workflow_dispatch:
@@ -8,7 +8,9 @@ on:
       - 'desktop/**'
       - '.github/workflows/release-desktop.yml'
   push:
+    branches: [main, 'ci/**']
     tags:
+      - 'v*'
       - 'desktop-v*'
 
 permissions:
@@ -173,6 +175,86 @@ jobs:
           Copy-Item $msi.FullName "$out/Hydra-Desktop-${{ matrix.asset-suffix }}.msi"
           Copy-Item $nsis.FullName "$out/Hydra-Desktop-${{ matrix.asset-suffix }}-setup.exe"
 
+      - name: Set up Python for Windows E2E
+        if: matrix.asset-id == 'windows-x64'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Windows E2E test dependencies
+        if: matrix.asset-id == 'windows-x64'
+        run: python -m pip install selenium
+
+      - name: Cache the pinned CI GGUF model
+        if: matrix.asset-id == 'windows-x64'
+        uses: actions/cache@v4
+        with:
+          path: ci-model
+          key: hydra-qwen2.5-0.5b-instruct-q4km-v1
+
+      - name: Download and verify CI GGUF model
+        if: matrix.asset-id == 'windows-x64'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force ci-model | Out-Null
+          $model = 'ci-model/qwen2.5-0.5b-instruct-q4_k_m.gguf'
+          if (-not (Test-Path $model)) {
+            Invoke-WebRequest -Uri 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf' -OutFile $model
+          }
+          $hash = (Get-FileHash $model -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne '74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db') { throw "GGUF checksum mismatch: $hash" }
+          Write-Host "Verified $model"
+
+      - name: Install x64 Windows package for E2E
+        if: matrix.asset-id == 'windows-x64'
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem desktop-release -Filter '*setup.exe' | Select-Object -First 1
+          if (-not $installer) { throw 'Windows x64 installer was not collected' }
+          $process = Start-Process $installer.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Installer exited with $($process.ExitCode)" }
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'Hydra Desktop.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw 'Installed Hydra Desktop executable was not found' }
+          "APP_EXE=$($exe.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Install and start Tauri WebDriver
+        if: matrix.asset-id == 'windows-x64'
+        shell: pwsh
+        run: |
+          cargo install tauri-driver --locked
+          Start-Process tauri-driver -ArgumentList '--port','4444' -RedirectStandardOutput tauri-driver.out -RedirectStandardError tauri-driver.err
+          $ready = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            try { Invoke-WebRequest http://127.0.0.1:4444/status -UseBasicParsing | Out-Null; $ready = $true; break } catch { Start-Sleep -Seconds 1 }
+          }
+          if (-not $ready) { Get-Content tauri-driver.out,tauri-driver.err -ErrorAction SilentlyContinue; throw 'tauri-driver did not start' }
+
+      - name: Run Windows install, model, chat, screenshot and log test
+        if: matrix.asset-id == 'windows-x64'
+        shell: pwsh
+        env:
+          HYDRA_CI_MODEL_PATH: ${{ github.workspace }}\ci-model\qwen2.5-0.5b-instruct-q4_k_m.gguf
+          HYDRA_CI_ARTIFACT_DIR: ${{ github.workspace }}\desktop-ci-artifacts
+        run: python scripts/ci-desktop-e2e.py
+
+      - name: Zip Windows E2E screenshots and app log
+        if: always() && matrix.asset-id == 'windows-x64'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force desktop-ci-artifacts | Out-Null
+          if (Test-Path tauri-driver.out) { Copy-Item tauri-driver.out desktop-ci-artifacts/ }
+          if (Test-Path tauri-driver.err) { Copy-Item tauri-driver.err desktop-ci-artifacts/ }
+          Compress-Archive -Path desktop-ci-artifacts/* -DestinationPath desktop-ci-artifacts.zip -Force
+
+      - name: Upload Windows E2E evidence
+        if: always() && matrix.asset-id == 'windows-x64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: hydra-windows-e2e-evidence
+          path: desktop-ci-artifacts.zip
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Collect macOS disk image
         if: matrix.os == 'macos'
         run: |
@@ -189,10 +271,80 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  build-android:
+    name: Android emulator E2E and APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android native toolchain
+        run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+      - name: Vendor pinned llama.cpp
+        run: bash scripts/vendor-llama.sh
+      - name: Build debug APK and instrumentation APK
+        run: ./gradlew -PciE2e=true :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+      - name: Run emulator install/download/chat E2E
+        id: android-e2e
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: Pixel_6
+          ram-size: 6144M
+          disk-size: 8192M
+          force-avd-creation: true
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          disable-animations: true
+          script: ./gradlew -PciE2e=true connectedDebugAndroidTest --stacktrace
+      - name: Collect Android screenshots, app log and logcat
+        if: always()
+        run: |
+          mkdir -p android-ci-artifacts
+          adb exec-out run-as com.zenlink.hydra.debug tar -C files/hydra-ci -cf - . > hydra-ci.tar 2>/dev/null || true
+          if [ -s hydra-ci.tar ]; then tar -xf hydra-ci.tar -C android-ci-artifacts; fi
+          adb logcat -d -v time > android-ci-artifacts/logcat.txt || true
+          printf 'connectedDebugAndroidTest outcome: %s\n' '${{ steps.android-e2e.outcome }}' > android-ci-artifacts/ci-result.txt
+          (cd android-ci-artifacts && zip -qr ../android-ci-artifacts.zip .)
+      - name: Upload Android E2E evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hydra-android-e2e-evidence
+          path: android-ci-artifacts.zip
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Prepare Android release APK
+        if: always()
+        run: |
+          mkdir -p android-release
+          cp app/build/outputs/apk/debug/app-debug.apk android-release/Hydra.AI-debug.apk
+      - name: Upload Android APK artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hydra-android-apk
+          path: android-release/Hydra.AI-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Fail if Android E2E failed
+        if: steps.android-e2e.outcome != 'success'
+        run: exit 1
+
   publish-desktop-release:
-    name: Publish labeled GitHub prerelease
-    if: startsWith(github.ref, 'refs/tags/desktop-v')
-    needs: build-desktop
+    name: Publish one cross-platform GitHub release
+    if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/desktop-v')
+    needs: [build-desktop, build-android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -204,13 +356,21 @@ jobs:
           path: desktop-release
           merge-multiple: true
 
+      - name: Download Android APK
+        uses: actions/download-artifact@v4
+        with:
+          name: hydra-android-apk
+          path: android-release
+
       - name: Publish desktop prerelease
         uses: softprops/action-gh-release@v2
         with:
-          name: Hydra Desktop Preview ${{ github.ref_name }}
-          files: desktop-release/*
+          name: Hydra Cross-Platform Preview ${{ github.ref_name }}
+          files: |
+            desktop-release/*
+            android-release/*
           body: |
-            Hydra Desktop preview release for Windows and macOS.
+            Hydra cross-platform preview release for Windows, macOS and Android.
 
             ## Select the correct download
             - `Hydra-Desktop-Windows-x86.msi` or `Hydra-Desktop-Windows-x86-setup.exe` — 32-bit Intel/AMD Windows.

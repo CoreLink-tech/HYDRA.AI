@@ -7,6 +7,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val ciE2e = project.findProperty("ciE2e") == "true"
+
 // Optional release signing. Copy keystore.properties.example → keystore.properties (gitignored).
 val keystorePropertiesFile = rootProject.file("keystore.properties")
 val keystoreProperties = Properties()
@@ -31,6 +33,8 @@ android {
         buildConfigField("String", "RELAY_BASE_URL", "\"\"")
         // Mock billing is the default until Play Console products exist.
         buildConfigField("boolean", "USE_MOCK_BILLING", "true")
+        // CI-only end-to-end builds may use the emulator's available network for model download.
+        buildConfigField("boolean", "CI_E2E", ciE2e.toString())
         buildConfigField("String", "PRIVACY_POLICY_URL", "\"https://zenlink.tech/hydra/privacy\"")
     }
 
@@ -104,6 +108,7 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.uiautomator)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
