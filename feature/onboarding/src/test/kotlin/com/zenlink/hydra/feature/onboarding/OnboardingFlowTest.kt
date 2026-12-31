@@ -6,6 +6,7 @@ import com.zenlink.hydra.core.model.ModelCatalog
 import com.zenlink.hydra.core.model.ThermalState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
