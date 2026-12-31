@@ -27,12 +27,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.zenlink.hydra.core.designsystem.HydraCard
 import com.zenlink.hydra.core.designsystem.HydraPrimaryButton
+import com.zenlink.hydra.core.designsystem.HydraProgress
 import com.zenlink.hydra.core.designsystem.HydraSecondaryButton
 import com.zenlink.hydra.core.model.DownloadNetworkMode
 
 /** Settings: downloads, sharing, subscription, storage and delete-all. Rules live in [SettingsPlanner]. */
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, subscription: SettingsPlanner.SubscriptionStatus, shareCapacity: String) {
+fun SettingsScreen(
+    viewModel: SettingsViewModel,
+    subscription: SettingsPlanner.SubscriptionStatus,
+    shareCapacity: String,
+    /** True only for debug builds; hides the update section entirely in release builds. */
+    debugTools: Boolean = false,
+) {
     val state by viewModel.state.collectAsState()
     var confirmText by remember { mutableStateOf("") }
 
@@ -59,6 +66,36 @@ fun SettingsScreen(viewModel: SettingsViewModel, subscription: SettingsPlanner.S
             }
             SettingsPlanner.wifiOnlyWarning(state.settings.wifiOnlyDownloads)?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+        }
+
+        if (debugTools && viewModel.updateAvailable) {
+            val update by viewModel.update.collectAsState()
+            HydraCard {
+                Text("Developer", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Debug build only. Looks for the newest APK in this repository's GitHub " +
+                        "Releases, including pre-releases, then opens Android's installer.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                update.message?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
+                }
+                update.progress?.let {
+                    Spacer(Modifier.height(6.dp))
+                    HydraProgress(it / 100f)
+                }
+                Spacer(Modifier.height(4.dp))
+                if (update.readyToInstall != null) {
+                    HydraPrimaryButton("Install update", viewModel::installUpdate)
+                } else {
+                    HydraPrimaryButton(
+                        if (update.busy) "Working…" else "Check for update",
+                        viewModel::checkForUpdate,
+                        enabled = !update.busy,
+                    )
+                }
             }
         }
 

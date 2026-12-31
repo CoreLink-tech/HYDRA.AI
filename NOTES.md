@@ -74,6 +74,11 @@ Nothing below is fully configured for a production release. Each item must be co
 ### Feature modules and app wiring
 - Feature screens exist and unit-test their pure logic; the UI itself has not been fully verified on a physical device.
 - Full `assembleDebug` requires `bash scripts/vendor-llama.sh` first (native sources are not committed).
+- The native engine is always built `RelWithDebInfo`, never `Debug`: AGP would otherwise hand CMake
+  `CMAKE_BUILD_TYPE=Debug` for debuggable builds and compile llama.cpp/ggml at `-O0`, which is tens of
+  times slower and presents as a reply that never arrives. `CMakeLists.txt` forces the build type.
+- Token pieces cross JNI as raw bytes and are decoded incrementally (`Utf8StreamDecoder`), because a
+  multi-byte character can be split across two llama.cpp tokens.
 - Downloads ask which connection they may use (Wi-Fi only / mobile data only / either). Each maps to a
   WorkManager constraint: `UNMETERED`, `METERED`, `CONNECTED`. A job whose network is not present stays
   queued and says so on screen; `ExistingWorkPolicy.REPLACE` lets a changed choice take effect.

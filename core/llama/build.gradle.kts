@@ -18,7 +18,13 @@ android {
         externalNativeBuild {
             cmake {
                 cppFlags += listOf("-std=c++17", "-fexceptions", "-frtti")
-                arguments += listOf("-DANDROID_STL=c++_static")
+                // RelWithDebInfo, not the Debug default AGP passes for debuggable builds:
+                // llama.cpp/ggml at -O0 is tens of times slower and looks like a hung generation.
+                // CMakeLists.txt also forces it, so a stray build-type flag cannot undo this.
+                arguments += listOf(
+                    "-DANDROID_STL=c++_static",
+                    "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
+                )
             }
         }
     }

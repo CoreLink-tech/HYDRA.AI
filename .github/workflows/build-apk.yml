@@ -59,6 +59,31 @@ jobs:
       - name: Test and build debug APK
         run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --stacktrace
 
+      # In-app updates only install over a previous build if the signer is identical every time.
+      # The debug key is committed on purpose (SECURITY.md), so assert every build actually used it.
+      - name: Verify the APK is signed with the committed debug key
+        run: |
+          set -euo pipefail
+          KEY=app/debug/debug.keystore
+          if [ ! -f "$KEY" ]; then
+            echo "::error::app/debug/debug.keystore is missing. Without it every build gets a fresh"
+            echo "::error::signer and updates would demand an uninstall. Restore the committed key."
+            exit 1
+          fi
+          APK=$(find app/build/outputs/apk -name "*.apk" | head -n 1)
+          echo "apk: $APK"
+          KEY_CERT=$(keytool -list -v -keystore "$KEY" -storetype PKCS12 -storepass android 2>/dev/null \
+            | grep -oE 'SHA256: [0-9A-F:]+' | head -1 | cut -d' ' -f2 | tr -d ':' | tr 'A-F' 'a-f')
+          APK_CERT=$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" \
+            | grep 'certificate SHA-256 digest' | awk '{print $NF}' | tr 'A-F' 'a-f')
+          echo "keystore cert: $KEY_CERT"
+          echo "apk cert     : $APK_CERT"
+          if [ -z "$APK_CERT" ] || [ "$APK_CERT" != "$KEY_CERT" ]; then
+            echo "::error::APK is not signed with the committed debug key; it cannot update in place."
+            exit 1
+          fi
+          echo "Signer matches the committed debug key: this build installs over the previous one."
+
       - name: Locate APK
         id: apk
         run: |
@@ -87,6 +112,13 @@ jobs:
         with:
           name: hydra-debug-apk
           path: release
+
+      - name: Name the asset with its version code
+        run: |
+          APK=$(ls release/*.apk | head -n 1)
+          VC=$((100 + GITHUB_RUN_NUMBER))
+          mv "$APK" "release/hydra-${GITHUB_REF_NAME}-vc${VC}-debug.apk"
+          ls -la release
 
       - name: Publish release asset
         uses: softprops/action-gh-release@v2
@@ -120,10 +152,13 @@ jobs:
           name: hydra-debug-apk
           path: release
 
-      - name: Name the asset after the tag
+      - name: Name the asset after the tag and version code
         run: |
           APK=$(ls release/*.apk | head -n 1)
-          mv "$APK" "release/hydra-${GITHUB_REF_NAME}-debug.apk"
+          # app/build.gradle.kts sets versionCode = 100 + GITHUB_RUN_NUMBER. Putting it in the asset
+          # name is how the in-app updater compares builds: release metadata has no versionCode.
+          VC=$((100 + GITHUB_RUN_NUMBER))
+          mv "$APK" "release/hydra-${GITHUB_REF_NAME}-vc${VC}-debug.apk"
           ls -la release
 
       - name: Collect release notes

@@ -36,9 +36,14 @@ public:
     /** Returns empty string on success, otherwise a human-readable reason. */
     std::string load(const std::string& path, const LoadOptions& opts);
 
-    /** Feeds a chat-formatted prompt and streams pieces through [onPiece]. Returns the reason it stopped. */
+    /**
+     * Feeds a chat-formatted prompt and streams raw UTF-8 pieces through [onPiece] as
+     * (data, length). Bytes rather than strings: a code point can be split across two tokens,
+     * and NewStringUTF would mangle or reject a partial sequence. The caller reassembles them.
+     * Returning false cancels generation. Returns the reason it stopped.
+     */
     std::string generate(const std::string& prompt, const SampleOptions& opts,
-                         const std::function<bool(const std::string&)>& onPiece);
+                         const std::function<bool(const char*, size_t)>& onPiece);
 
     void cancel() { cancelled_.store(true); }
     void release();
