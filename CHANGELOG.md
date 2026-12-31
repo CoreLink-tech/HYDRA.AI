@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
-## [0.3.0] – 2026-12-31
+## [0.3.0] – 2027-01-01
 
 Generation was effectively unusable on device: replies never appeared. Two independent causes, plus
 in-app updates.
