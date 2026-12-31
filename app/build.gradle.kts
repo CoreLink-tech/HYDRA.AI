@@ -32,7 +32,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = ciRunNumber?.let { 100 + it } ?: 2
-        versionName = "0.3.0"
+        versionName = "0.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Online endpoints. Empty string = offline-only build (in-memory relay stub).

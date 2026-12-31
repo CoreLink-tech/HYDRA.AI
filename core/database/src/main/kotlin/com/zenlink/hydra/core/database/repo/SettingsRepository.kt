@@ -23,6 +23,7 @@ class SettingsRepository(private val dao: SettingDao) {
             performanceMode = map[KEY_PERF]?.let { runCatching { PerformanceMode.valueOf(it) }.getOrNull() }
                 ?: PerformanceMode.STANDARD,
             onboardingComplete = map[KEY_ONBOARDED]?.toBoolean() ?: false,
+            lastChatId = map[KEY_LAST_CHAT]?.toLongOrNull()?.takeIf { it > 0 },
         )
     }
 
@@ -33,6 +34,9 @@ class SettingsRepository(private val dao: SettingDao) {
     suspend fun setPerformanceMode(mode: PerformanceMode) = put(KEY_PERF, mode.name)
     suspend fun setOnboardingComplete(value: Boolean) = put(KEY_ONBOARDED, value.toString())
 
+    /** Which conversation to reopen next time. 0 clears it (stored, since values are strings). */
+    suspend fun setLastChatId(chatId: Long?) = put(KEY_LAST_CHAT, (chatId ?: 0L).toString())
+
     private suspend fun put(key: String, value: String) = dao.put(SettingEntity(key, value))
 
     private companion object {
@@ -41,5 +45,6 @@ class SettingsRepository(private val dao: SettingDao) {
         const val KEY_ACTIVE_MODEL = "active_model_id"
         const val KEY_PERF = "performance_mode"
         const val KEY_ONBOARDED = "onboarding_complete"
+        const val KEY_LAST_CHAT = "last_chat_id"
     }
 }

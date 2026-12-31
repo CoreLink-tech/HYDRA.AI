@@ -58,6 +58,8 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -107,6 +109,49 @@ fun ChatScreen(
                     icon = { Icon(Icons.Filled.Create, contentDescription = null) },
                     modifier = Modifier.padding(horizontal = 12.dp),
                 )
+
+                // Saved conversations. They were always written to the database; this is the way back in.
+                val recents by viewModel.recents.collectAsState()
+                if (recents.isNotEmpty()) {
+                    Text(
+                        text = "Recent",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 24.dp, top = 18.dp, bottom = 4.dp),
+                    )
+                    recents.take(15).forEach { chat ->
+                        Surface(
+                            onClick = {
+                                scope.launch {
+                                    drawerState.close()
+                                    viewModel.openChat(chat.id)
+                                }
+                            },
+                            color = if (chat.id == state.chatId) {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            } else {
+                                Color.Transparent
+                            },
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 1.dp),
+                        ) {
+                            Column(Modifier.padding(horizontal = 16.dp, vertical = 9.dp)) {
+                                Text(
+                                    text = chat.title,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = chat.messageCount.toString() +
+                                        if (chat.messageCount == 1) " message" else " messages",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
                 NavigationDrawerItem(
                     label = { Text("Models") },
                     selected = false,
