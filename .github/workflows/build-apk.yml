@@ -100,13 +100,18 @@ jobs:
         run: |
           set -uo pipefail
           APK=${{ steps.apk.outputs.path }}
+          # GitHub lists releases oldest-first, so pick the newest release that actually has an APK.
           URL=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
-            "https://api.github.com/repos/$GITHUB_REPOSITORY/releases?per_page=10" | python3 -c "
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/releases?per_page=100" | python3 -c "
           import sys, json
+          best = None
           for r in json.load(sys.stdin):
+              if r.get('draft'):
+                  continue
               for a in r.get('assets', []):
-                  if a['name'].endswith('.apk'):
-                      print(a['browser_download_url']); raise SystemExit
+                  if a['name'].endswith('.apk') and (best is None or r['created_at'] > best[0]):
+                      best = (r['created_at'], a['browser_download_url'], r['tag_name'])
+          print(best[1] if best else '')
           ")
           if [ -z "${URL:-}" ]; then echo "No published APK release to compare against yet."; exit 0; fi
           echo "comparing against: $URL"
