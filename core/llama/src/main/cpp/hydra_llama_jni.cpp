@@ -42,7 +42,8 @@ Java_com_zenlink_hydra_core_llama_NativeBridge_nativeLoad(JNIEnv* env, jobject, 
 }
 
 // Kotlin: external fun nativeGenerate(prompt: String, temperature: Float, topP: Float, topK: Int,
-//                                     maxNewTokens: Int, seed: Int, sink: TokenSink): String
+//                                     maxNewTokens: Int, seed: Int, repetitionPenalty: Float,
+//                                     repetitionWindow: Int, sink: TokenSink): String
 // Pieces are delivered as RAW UTF-8 bytes through sink.onToken(ByteArray): Boolean (false cancels).
 // Bytes, not NewStringUTF: a code point can straddle two tokens, and modified-UTF-8 conversion of
 // a half-written character mangles it (or fails outright on emoji).
@@ -50,7 +51,8 @@ JNIEXPORT jstring JNICALL
 Java_com_zenlink_hydra_core_llama_NativeBridge_nativeGenerate(JNIEnv* env, jobject, jstring prompt,
                                                               jfloat temperature, jfloat topP,
                                                               jint topK, jint maxNewTokens,
-                                                              jint seed, jobject sink) {
+                                                              jint seed, jfloat repetitionPenalty,
+                                                              jint repetitionWindow, jobject sink) {
     jclass sinkClass = env->GetObjectClass(sink);
     jmethodID onToken = env->GetMethodID(sinkClass, "onToken", "([B)Z");
     env->DeleteLocalRef(sinkClass);
@@ -65,6 +67,8 @@ Java_com_zenlink_hydra_core_llama_NativeBridge_nativeGenerate(JNIEnv* env, jobje
     opts.topK = topK;
     opts.maxNewTokens = maxNewTokens;
     opts.seed = static_cast<uint32_t>(seed);
+    opts.repetitionPenalty = repetitionPenalty;
+    opts.repetitionWindow = repetitionWindow;
 
     bool sinkFailed = false;
     std::string reason = gEngine->generate(toStd(env, prompt), opts,

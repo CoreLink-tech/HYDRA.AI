@@ -5,6 +5,46 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] – 2027-01-01
+
+Nine models: three tiers, three specialties each, with per-model prompt formatting.
+
+### Added
+- Catalogue grows from three models to nine — Fast / Balanced / Advanced, each with a chat, a coding
+  and a research specialty. Every URL, byte size and SHA-256 was read from Hugging Face LFS metadata
+  for the exact Q4_K_M file, not estimated.
+- Per-specialty system prompts and temperatures: coding 0.2, long documents 0.3, research 0.4,
+  chat 0.7. Every prompt states that the model runs offline, cannot browse, and should say when it
+  is unsure. Today's date is injected.
+- Mild repetition penalty (1.1 over the last 64 tokens) via `llama_sampler_init_penalties`.
+- Model picker grouped by tier, showing each specialty, the licence, and any licence condition.
+  Recommendation and the download button are gated per model on RAM, not per tier: the 7B coder
+  needs 11.5 GB while its Advanced siblings need 7.5 GB.
+- `minRamMb` set to 2560 / 5632 / 7680 / 11776 for the 2.5 / 5.5 / 7.5 / 11.5 GB classes.
+
+### Fixed
+- **One ChatML template was used for every model.** Phi-3.5 does not use ChatML at all. Each family
+  now renders its own stored template: Qwen3.5, Qwen2.5, LFM2, SmolLM3 and Phi-3.5, reproduced from
+  the `tokenizer.chat_template` read out of each GGUF. Thinking is disabled for Qwen3.5 and SmolLM3
+  by pre-filling an empty think block, exactly as their templates do.
+- **Stop tokens were implicit.** Phi-3.5 ends a turn with `<|end|>`, which is not its EOS token, so
+  generation ran on into an invented next turn. Added per-family stop strings and a streaming
+  matcher that catches a stop split across chunks without leaking any of it to the UI.
+- Failed and blank replies are no longer written to chat history, and are excluded from the prompt
+  context, so a failure is not fed back to the model as if it were an answer.
+
+### Compatibility
+- Phi-3.5 keeps its id, URL, size and hash, so an existing download stays valid.
+- The two Qwen2.5 **Instruct** entries were replaced by **Coder** files: different bytes and hashes,
+  so they are deliberately not remapped. Their ids are recorded as retired and their file names
+  exposed for cleanup rather than silently reusing a different model.
+- llama.cpp stays pinned at b10232: it already knows `qwen35`, `qwen2`, `lfm2`, `smollm3` and `phi3`.
+
+### Licensing
+- All nine models are free for now; Pro gating is unchanged and unused.
+- LFM2.5 carries LFM Open License v1.0, whose section 5 limits commercial use to entities under
+  US$10M annual revenue. The condition is shown in the picker and documented in LICENSING.md.
+
 ## [0.4.0] – 2027-01-01
 
 Chat history is reachable, and the first reply stops paying for model load.

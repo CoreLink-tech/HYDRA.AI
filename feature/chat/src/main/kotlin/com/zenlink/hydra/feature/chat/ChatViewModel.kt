@@ -10,10 +10,14 @@ import com.zenlink.hydra.core.llama.LoadConfig
 import com.zenlink.hydra.core.llama.SampleConfig
 import com.zenlink.hydra.core.model.ChatMessage
 import com.zenlink.hydra.core.model.ChatSummary
+import com.zenlink.hydra.core.model.ChatTemplateFamily
 import com.zenlink.hydra.core.model.MessageRole
 import com.zenlink.hydra.core.model.MessageStatus
 import com.zenlink.hydra.core.model.ModelCatalog
+import com.zenlink.hydra.core.model.ModelDescriptor
+import com.zenlink.hydra.core.model.ModelSpecialty
 import com.zenlink.hydra.core.model.ModelState
+import com.zenlink.hydra.core.model.SpecialtyPrompts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -57,6 +61,9 @@ class ChatViewModel(
     private var dbMessages: List<ChatMessage> = emptyList()
     private var lastPersistMs = 0L
     private val _recents = MutableStateFlow<List<ChatSummary>>(emptyList())
+
+    /** The model actually loaded, so the turn uses its template, stops and temperature. */
+    private var activeDescriptor: ModelDescriptor? = null
 
     init {
         initialChatId?.let { observeHistory(it) }
@@ -184,13 +191,31 @@ class ChatViewModel(
             liveId = newId
             liveReply = ReplyState()
 
-            val history = chats.messagesFor(chatId).filter { it.id != newId }
+            val history = chats.messagesFor(chatId)
+                .filter { it.id != newId }
+                // Failed and empty replies are not context: feeding them back teaches the model
+                // to repeat the failure, and they are dropped from storage below as well.
+                .filter { it.status != MessageStatus.FAILED && it.content.isNotBlank() }
+            val descriptor = activeDescriptor
+            val today = Today.formatted()
+            val systemPrompt = descriptor?.systemPrompt(today)
+                ?: SpecialtyPrompts.systemPrompt(ModelSpecialty.CHAT, today)
             // Cap the history: prefill cost grows with it, so an uncapped chat slows down over time.
-            val fullPrompt = engine.buildPrompt(ChatPromptBudget.select(history))
+            val fullPrompt = engine.buildPrompt(
+                history = ChatPromptBudget.select(history),
+                family = descriptor?.template ?: ChatTemplateFamily.QWEN2_5,
+                systemPrompt = systemPrompt,
+                today = today,
+            )
             val mode = settings.observe().first().performanceMode
-            val sample = SampleConfig(maxNewTokens = mode.maxNewTokens)
+            val sample = SampleConfig(
+                temperature = descriptor?.temperature ?: SpecialtyPrompts.temperature(ModelSpecialty.CHAT),
+                maxNewTokens = mode.maxNewTokens,
+                repetitionPenalty = SpecialtyPrompts.REPETITION_PENALTY,
+                repetitionWindow = SpecialtyPrompts.REPETITION_WINDOW,
+            )
 
-            engine.generate(fullPrompt, sample).collect { event ->
+            engine.generate(fullPrompt, sample, descriptor?.stopTokens ?: emptyList()).collect { event ->
                 reply = ReplyAssembler.apply(reply, event)
                 liveReply = reply
                 publish()
@@ -206,7 +231,12 @@ class ChatViewModel(
                 val chatId = chatIdForPersist
                 if (id != null && chatId != null) {
                     val finalReply = if (reply.finished) reply else reply.copy(status = MessageStatus.STOPPED)
-                    persist(chatId, id, finalReply)
+                    if (finalReply.status == MessageStatus.FAILED || finalReply.text.isBlank()) {
+                        // Nothing worth keeping: remove the placeholder so history has no dead rows.
+                        chats.deleteMessage(id)
+                    } else {
+                        persist(chatId, id, finalReply)
+                    }
                     if (finalReply.error != null) _state.update { it.copy(notice = finalReply.error) }
                 }
                 liveId = null
@@ -232,7 +262,10 @@ class ChatViewModel(
             return false
         }
         // Already resident and it is the model the user picked: nothing to pay for.
-        if (engine.isLoaded && engine.loadedModelPath == path) return true
+        if (engine.isLoaded && engine.loadedModelPath == path) {
+            activeDescriptor = descriptor
+            return true
+        }
         val error = engine.load(
             path,
             LoadConfig(contextTokens = descriptor.contextTokens, threads = s.performanceMode.threads),
@@ -241,6 +274,7 @@ class ChatViewModel(
             if (!quiet) _state.update { it.copy(notice = "Could not load the model: $error") }
             return false
         }
+        activeDescriptor = descriptor
         _state.update { it.copy(modelName = descriptor.displayName) }
         return true
     }

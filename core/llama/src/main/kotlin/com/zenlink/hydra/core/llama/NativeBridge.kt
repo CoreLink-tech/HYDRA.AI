@@ -25,6 +25,8 @@ internal object NativeBridge {
         topK: Int,
         maxNewTokens: Int,
         seed: Int,
+        repetitionPenalty: Float,
+        repetitionWindow: Int,
         sink: TokenSink,
     ): String
 

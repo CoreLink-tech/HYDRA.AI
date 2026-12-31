@@ -70,6 +70,9 @@ class ChatRepository(
 
     suspend fun rename(chatId: Long, title: String) = chats.renameChat(chatId, title.trim().ifBlank { "New chat" })
 
+    /** Removes one message. Used to keep failed or empty replies out of the saved history. */
+    suspend fun deleteMessage(messageId: Long) = messages.delete(messageId)
+
     suspend fun delete(chatId: Long) = chats.deleteChat(chatId)
 
     /** "Delete all local data" for chats. Model files are removed by the download manager. */

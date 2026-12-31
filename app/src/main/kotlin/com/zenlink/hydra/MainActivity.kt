@@ -32,6 +32,7 @@ import androidx.navigation.compose.rememberNavController
 import com.zenlink.hydra.core.database.repo.SettingsRepository
 import com.zenlink.hydra.core.designsystem.HydraTheme
 import com.zenlink.hydra.core.device.DeviceChecker
+import com.zenlink.hydra.core.device.TierRecommender
 import com.zenlink.hydra.core.model.ModelCatalog
 import com.zenlink.hydra.core.model.Entitlement
 import com.zenlink.hydra.feature.chat.ChatScreen
@@ -148,6 +149,10 @@ private fun HydraRoot(online: Boolean) {
                     )
                 }
                 composable(Route.Models.path) {
+                    val profile = remember { DeviceChecker(app).snapshot() }
+                    val recommendation = remember(profile) {
+                        TierRecommender.recommend(profile, ModelCatalog.all)
+                    }
                     val vm: ModelsViewModel = viewModel(factory = factory {
                         ModelsViewModel(
                             catalogue = ModelCatalog.all,
@@ -155,7 +160,8 @@ private fun HydraRoot(online: Boolean) {
                             settings = settingsRepo,
                             downloads = app.downloads,
                             freeStorageBytes = { app.filesDir.usableSpace },
-                            recommendedTier = null,
+                            recommendedTier = recommendation.recommended,
+                            ramMb = profile.totalRamMb,
                         )
                     })
                     ModelsScreen(viewModel = vm)
