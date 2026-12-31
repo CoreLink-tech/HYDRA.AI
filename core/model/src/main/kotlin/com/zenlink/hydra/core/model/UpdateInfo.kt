@@ -102,11 +102,17 @@ object UpdateInfoParser {
         asset.name.endsWith(".apk", ignoreCase = true) && asset.browserDownloadUrl.isNotBlank()
 
     internal fun toInfo(release: GitHubRelease, asset: GitHubAsset): UpdateInfo? {
-        val version = versionFrom(release.tagName.ifBlank { release.name.orEmpty() }.ifBlank { asset.name })
-            ?: return null
+        val code = versionCodeInName.find(asset.name)?.groupValues?.get(1)?.toIntOrNull()
+        val version = versionFrom(
+            release.tagName.ifBlank { release.name.orEmpty() }.ifBlank { asset.name },
+        ).orEmpty()
+        // Test builds are tagged debug-build-<n>, which carries no semver at all. Those assets still
+        // publish vc<N>, so they are usable — skipping them made the updater blind to every test
+        // build and report "already newest" forever.
+        if (version.isEmpty() && code == null) return null
         return UpdateInfo(
             versionName = version,
-            versionCode = versionCodeInName.find(asset.name)?.groupValues?.get(1)?.toIntOrNull(),
+            versionCode = code,
             downloadUrl = asset.browserDownloadUrl,
             assetName = asset.name,
             sizeBytes = asset.size,
@@ -121,6 +127,10 @@ object UpdateInfoParser {
     private fun isNewer(candidate: UpdateInfo, current: UpdateInfo): Boolean {
         val a = candidate.versionCode
         val b = current.versionCode
+        // An asset that publishes vc<N> came from CI and is authoritative. A hand-made release with
+        // no code must never outrank it just because its tag looks like a higher version.
+        if (a != null && b == null) return true
+        if (a == null && b != null) return false
         if (a != null && b != null && a != b) return a > b
         val byName = SemanticVersion.compare(candidate.versionName, current.versionName)
         if (byName != 0) return byName > 0
