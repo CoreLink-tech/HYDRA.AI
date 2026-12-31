@@ -54,8 +54,20 @@ class ChatPromptBudgetTest {
             msg(2, "b".repeat(400), MessageRole.ASSISTANT),
             msg(3, "short"),
         )
+        // 5 + 400 fits inside 500, the third 400-char turn does not: assistant content is counted
+        // exactly like user content, so long replies shrink the window just like long questions do.
         val kept = ChatPromptBudget.select(history, maxChars = 500)
-        assertEquals(listOf(3L), kept.map { it.id })
+        assertEquals(listOf(2L, 3L), kept.map { it.id })
+    }
+
+    @Test
+    fun aSingleOversizedAssistantTurnLeavesOnlyTheNewestMessage() {
+        val history = listOf(
+            msg(1, "old question"),
+            msg(2, "b".repeat(900), MessageRole.ASSISTANT),
+        )
+        val kept = ChatPromptBudget.select(history, maxChars = 100)
+        assertEquals(listOf(2L), kept.map { it.id })
     }
 
     @Test
