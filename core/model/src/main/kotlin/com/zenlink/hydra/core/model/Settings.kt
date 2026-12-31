@@ -7,10 +7,13 @@ enum class PerformanceMode(val threads: Int, val maxNewTokens: Int) {
 }
 
 data class AppSettings(
-    val wifiOnlyDownloads: Boolean = true,
+    val downloadNetworkMode: DownloadNetworkMode = DownloadNetworkMode.WIFI_ONLY,
     /** Crash reporting is off until the user opts in. Prompts are never reported. */
     val crashReportingOptIn: Boolean = false,
     val activeModelId: String? = null,
     val performanceMode: PerformanceMode = PerformanceMode.STANDARD,
     val onboardingComplete: Boolean = false,
-)
+) {
+    /** Derived, not stored: the old boolean switch means exactly [DownloadNetworkMode.WIFI_ONLY]. */
+    val wifiOnlyDownloads: Boolean get() = downloadNetworkMode == DownloadNetworkMode.WIFI_ONLY
+}

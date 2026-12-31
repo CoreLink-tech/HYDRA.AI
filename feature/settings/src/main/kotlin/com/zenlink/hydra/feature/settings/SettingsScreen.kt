@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.zenlink.hydra.core.designsystem.HydraCard
 import com.zenlink.hydra.core.designsystem.HydraPrimaryButton
 import com.zenlink.hydra.core.designsystem.HydraSecondaryButton
+import com.zenlink.hydra.core.model.DownloadNetworkMode
 
 /** Settings: downloads, sharing, subscription, storage and delete-all. Rules live in [SettingsPlanner]. */
 @Composable
@@ -42,11 +44,19 @@ fun SettingsScreen(viewModel: SettingsViewModel, subscription: SettingsPlanner.S
 
         HydraCard {
             Text("Downloads", style = MaterialTheme.typography.titleMedium)
-            ToggleRow(
-                title = "Wi-Fi only downloads",
-                checked = state.settings.wifiOnlyDownloads,
-                onChange = viewModel::setWifiOnly,
+            Text(
+                "Hydra asks which connection to use before every model download. This is the choice it preselects.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.height(4.dp))
+            DownloadNetworkMode.entries.forEach { mode ->
+                NetworkModeRow(
+                    mode = mode,
+                    selected = state.settings.downloadNetworkMode == mode,
+                    onSelect = viewModel::setDownloadNetworkMode,
+                )
+            }
             SettingsPlanner.wifiOnlyWarning(state.settings.wifiOnlyDownloads)?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
@@ -118,5 +128,20 @@ private fun ToggleRow(title: String, checked: Boolean, onChange: (Boolean) -> Un
     ) {
         Text(title, style = MaterialTheme.typography.bodyLarge)
         Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun NetworkModeRow(mode: DownloadNetworkMode, selected: Boolean, onSelect: (DownloadNetworkMode) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        RadioButton(selected = selected, onClick = { onSelect(mode) })
+        Column(Modifier.fillMaxWidth()) {
+            Text(mode.label, style = MaterialTheme.typography.bodyLarge)
+            Text(mode.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }

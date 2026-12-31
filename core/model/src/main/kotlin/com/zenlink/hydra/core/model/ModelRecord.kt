@@ -24,6 +24,7 @@ sealed interface DownloadEvent {
 enum class DownloadFailure {
     NO_NETWORK,
     WAITING_FOR_WIFI,
+    WAITING_FOR_MOBILE_DATA,
     NOT_ENOUGH_STORAGE,
     HTTP_ERROR,
     CHECKSUM_MISMATCH,

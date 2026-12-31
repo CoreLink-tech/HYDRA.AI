@@ -6,6 +6,7 @@ import com.zenlink.hydra.core.database.repo.ModelRepository
 import com.zenlink.hydra.core.database.repo.SettingsRepository
 import com.zenlink.hydra.core.download.ModelDownloads
 import com.zenlink.hydra.core.model.DownloadEvent
+import com.zenlink.hydra.core.model.DownloadNetworkMode
 import com.zenlink.hydra.core.model.ModelDescriptor
 import com.zenlink.hydra.core.model.ModelTier
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,11 +18,13 @@ import kotlinx.coroutines.launch
 data class ModelsUiState(
     val rows: List<ModelRow> = emptyList(),
     val installedBytes: Long = 0L,
-    val wifiOnly: Boolean = true,
+    val networkMode: DownloadNetworkMode = DownloadNetworkMode.WIFI_ONLY,
     val notice: String? = null,
+    /** Model the user tapped Download on, while the app asks which network it may use. */
+    val askingNetworkFor: String? = null,
 )
 
-/** Merges repository state, live progress and settings into the catalogue rows. */
+/** Merges repository state, live download progress and settings into the catalogue rows. */
 class ModelsViewModel(
     private val catalogue: List<ModelDescriptor>,
     private val models: ModelRepository,
@@ -31,30 +34,24 @@ class ModelsViewModel(
     private val recommendedTier: ModelTier?,
 ) : ViewModel() {
 
-    private val progress = MutableStateFlow<Map<String, Float>>(emptyMap())
     private val notice = MutableStateFlow<String?>(null)
+    private val asking = MutableStateFlow<String?>(null)
 
     private val _state = MutableStateFlow(ModelsUiState())
     val state: StateFlow<ModelsUiState> = _state.asStateFlow()
 
     init {
+        // Notices only. Progress comes from the snapshot map so it is correct even when this
+        // view-model attached after the download started.
         viewModelScope.launch {
             downloads.events.collect { event ->
-                when (event) {
-                    is DownloadEvent.Progress -> if (event.total > 0) {
-                        progress.value = progress.value + (event.modelId to event.downloaded.toFloat() / event.total)
-                    }
-                    is DownloadEvent.Verifying -> progress.value = progress.value - event.modelId
-                    is DownloadEvent.Installed -> progress.value = progress.value - event.modelId
-                    is DownloadEvent.Failed -> {
-                        progress.value = progress.value - event.modelId
-                        notice.value = "Download failed: ${event.reason.name.lowercase().replace('_', ' ')}."
-                    }
+                if (event is DownloadEvent.Failed) {
+                    notice.value = "Download failed: ${event.reason.name.lowercase().replace('_', ' ')}."
                 }
             }
         }
         viewModelScope.launch {
-            combine(models.observeAll(), settings.observe(), progress, notice) { records, prefs, prog, note ->
+            combine(models.observeAll(), settings.observe(), downloads.snapshots, notice, asking) { records, prefs, live, note, ask ->
                 val byId = records.associateBy { it.modelId }
                 val rows = ModelsPlanner.rows(
                     catalogue = catalogue,
@@ -62,19 +59,20 @@ class ModelsViewModel(
                     activeModelId = prefs.activeModelId,
                     freeStorageBytes = freeStorageBytes(),
                     recommendedTier = recommendedTier,
-                ).map { row ->
-                    row.copy(progress = prog[row.descriptor.id] ?: row.progress)
-                }
+                    live = live,
+                )
                 ModelsUiState(
                     rows = rows,
                     installedBytes = ModelsPlanner.installedBytes(byId),
-                    wifiOnly = prefs.wifiOnlyDownloads,
+                    networkMode = prefs.downloadNetworkMode,
                     notice = note,
+                    askingNetworkFor = ask,
                 )
             }.collect { _state.value = it }
         }
     }
 
+    /** Always asks first: a model file can be several GB, so the network is the user's call. */
     fun download(modelId: String) {
         val d = catalogue.firstOrNull { it.id == modelId } ?: return
         val row = _state.value.rows.firstOrNull { it.descriptor.id == modelId } ?: return
@@ -83,7 +81,20 @@ class ModelsViewModel(
             return
         }
         notice.value = null
-        downloads.start(d, _state.value.wifiOnly)
+        asking.value = modelId
+    }
+
+    /** Starts the download on the chosen network and remembers the choice as the next default. */
+    fun confirmNetworkChoice(mode: DownloadNetworkMode) {
+        val modelId = asking.value ?: return
+        asking.value = null
+        val d = catalogue.firstOrNull { it.id == modelId } ?: return
+        downloads.start(d, mode)
+        viewModelScope.launch { settings.setDownloadNetworkMode(mode) }
+    }
+
+    fun dismissNetworkChoice() {
+        asking.value = null
     }
 
     fun cancel(modelId: String) = downloads.cancel(modelId)

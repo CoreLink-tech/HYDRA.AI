@@ -1,11 +1,13 @@
 name: Build debug APK
 
-# Produces a debug APK artifact. Tagged runs named debug-build-* can publish a GitHub Release asset.
+# Produces a debug APK artifact. Tagged runs named debug-build-* publish an automated pre-release;
+# tags named v* publish a versioned release (see publish-versioned-release).
 on:
   workflow_dispatch:
   push:
     tags:
       - 'debug-build-*'
+      - 'v*'
   pull_request:
     branches: [main]
     paths:
@@ -96,5 +98,60 @@ jobs:
             Not a production release. See README known limitations.
           draft: false
           prerelease: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  publish-versioned-release:
+    name: Publish versioned release
+    # `v*` tags get a real release entry. The binary is still a debug APK: release signing needs
+    # keystore secrets that are deliberately not in Actions (see RELEASE.md).
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-debug-apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: hydra-debug-apk
+          path: release
+
+      - name: Name the asset after the tag
+        run: |
+          APK=$(ls release/*.apk | head -n 1)
+          mv "$APK" "release/hydra-${GITHUB_REF_NAME}-debug.apk"
+          ls -la release
+
+      - name: Collect release notes
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          {
+            echo "## Hydra.AI $VERSION"
+            echo
+            echo "Engineering alpha. Attached binary is an **unsigned debug APK** (\`0.2.0-debug\`),"
+            echo "sideloadable for testing. Not a Play Store artifact: release signing requires"
+            echo "keystore secrets that are not configured in GitHub Actions. See RELEASE.md."
+            echo
+            awk -v want="## [$VERSION]" '
+              started && /^## \[/ { exit }
+              !started && index($0, want) == 1 { started = 1 }
+              started { print }
+            ' CHANGELOG.md
+          } > release-notes.md
+          head -40 release-notes.md
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*.apk
+          name: Hydra.AI ${{ github.ref_name }}
+          body_path: release-notes.md
+          draft: false
+          prerelease: false
+          generate_release_notes: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

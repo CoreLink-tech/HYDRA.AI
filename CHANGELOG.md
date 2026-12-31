@@ -5,6 +5,48 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] – 2026-12-31
+
+Model downloads no longer sit silently at 0%, and the user is asked which network to spend.
+
+### Fixed
+- **Stuck at 0% (Wi-Fi-only):** `wifiOnlyDownloads` defaulted to `true`, so a download started on
+  mobile data was enqueued with an `UNMETERED` WorkManager constraint it could never satisfy. The job
+  sat blocked, emitted no progress, and both the onboarding and Models screens showed a bare 0%.
+- **Stuck at 0% (stale constraint):** `ExistingWorkPolicy.KEEP` meant the *first* queued request won
+  forever. Re-tapping Download after changing the setting reused the old `UNMETERED` job, so the
+  download could not recover even on Wi-Fi. Now `REPLACE` re-applies the chosen mode; the partial
+  file on disk is kept and resumed via the existing `Range` path.
+- **Progress was invisible:** nothing ever wrote the model record (`ModelRepository.save` had no
+  caller), so a completed download still showed "Not downloaded", `ChatViewModel.ensureModelLoaded`
+  could never find `localPath`, and any screen opened after the download started saw 0%. Progress,
+  `VERIFYING`, `INSTALLED`, `PAUSED` and `FAILED` are now persisted from the worker.
+- **Progress was lost on navigation:** `DownloadBus.events` is a replay-less hot stream, so leaving
+  the Models screen discarded all live progress. Added `DownloadBus.snapshots`, a retained
+  per-model state map that late collectors read.
+
+### Added
+- **Network choice before every download.** Tapping Download now asks first: *Wi-Fi only*,
+  *Mobile data only*, or *Wi-Fi or mobile data*, with the file size and a metered-data warning.
+  Applies to both the Models screen and onboarding. The choice is remembered as the next preselection
+  but the question is never skipped.
+- `DownloadNetworkMode` (with migration from the legacy `wifi_only_downloads` flag) and
+  `NetworkPolicy.decide(mode, onWifi, onCellular)`, which is now actually used instead of being
+  dead code behind a boolean.
+- `DownloadBus` retained snapshots + `DownloadRecordStore` hook, so the download layer stays free of
+  a `:core:database` dependency while the app wires persistence in.
+- A queued job whose network is unavailable reports "Waiting for Wi-Fi / mobile data" on screen
+  instead of showing a stalled progress bar.
+- `HydraChoiceDialog` in the design system.
+- Unit tests: `NetworkPolicyTest`, `DownloadBusTest`, `DownloadNetworkModesTest`, plus expanded
+  Models/onboarding/fetcher coverage (verified progress, verifying callback, cancel keeps partial).
+
+### Changed
+- `Settings` → the Wi-Fi-only switch became a three-way connection preference.
+- `HttpModelFetcher.fetch` is now `suspend` so progress writes are ordered before the terminal result,
+  and reports the checksum phase through `onVerifying`.
+- Version code 1 → 2, version name 0.1.0 → 0.2.0.
+
 ## [0.1.0] – 2026-11-05
 
 ### Build artifacts

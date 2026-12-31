@@ -2,6 +2,7 @@ package com.zenlink.hydra.feature.onboarding
 
 import com.zenlink.hydra.core.device.TierRecommender
 import com.zenlink.hydra.core.model.DeviceProfile
+import com.zenlink.hydra.core.model.DownloadNetworkMode
 import com.zenlink.hydra.core.model.ModelCatalog
 import com.zenlink.hydra.core.model.ModelDescriptor
 import com.zenlink.hydra.core.model.TierRecommendation
@@ -17,6 +18,11 @@ data class OnboardingState(
     val chosenModelId: String? = null,
     val downloadFraction: Float = 0f,
     val error: String? = null,
+    /** True until the user picks a network, so nothing is downloaded before they are asked. */
+    val awaitingNetworkChoice: Boolean = false,
+    val pendingMode: DownloadNetworkMode = DownloadNetworkMode.WIFI_ONLY,
+    /** Non-null while the queued job cannot run on the allowed network yet. */
+    val waiting: String? = null,
 )
 
 /** Pure step machine. Keeps the rules testable on the JVM with no Android types. */
@@ -42,21 +48,54 @@ object OnboardingFlow {
         else state.copy(chosenModelId = modelId, error = null)
     }
 
-    /** Starting a download moves to DOWNLOADING. Requires a chosen model that fits. */
+    /**
+     * Tapping Download never queues bytes by itself: it opens the network question first.
+     * The view-model calls [confirmNetworkChoice] to actually start.
+     */
     fun startDownload(state: OnboardingState): OnboardingState {
         if (state.step != OnboardingStep.RECOMMENDED) return state
         if (state.chosenModelId == null) return state.copy(error = "Pick a model first.")
-        return state.copy(step = OnboardingStep.DOWNLOADING, downloadFraction = 0f, error = null)
+        return state.copy(
+            step = OnboardingStep.DOWNLOADING,
+            downloadFraction = 0f,
+            error = null,
+            awaitingNetworkChoice = true,
+            waiting = null,
+        )
     }
 
+    fun selectNetworkMode(state: OnboardingState, mode: DownloadNetworkMode): OnboardingState =
+        state.copy(pendingMode = mode)
+
+    /** The user picked a network: clear the question so the view-model may start the download. */
+    fun confirmNetworkChoice(state: OnboardingState): OnboardingState =
+        state.copy(awaitingNetworkChoice = false)
+
+    /** Backed out of the question: nothing was queued, so return to the model list. */
+    fun dismissNetworkChoice(state: OnboardingState): OnboardingState =
+        state.copy(awaitingNetworkChoice = false, step = OnboardingStep.RECOMMENDED)
+
+    /** Wording for the network question, reused from the download layer so both screens agree. */
+    fun networkChoices(): List<DownloadNetworkMode> = DownloadNetworkMode.entries
+
     fun onProgress(state: OnboardingState, fraction: Float): OnboardingState =
-        if (state.step == OnboardingStep.DOWNLOADING) state.copy(downloadFraction = fraction.coerceIn(0f, 1f)) else state
+        if (state.step == OnboardingStep.DOWNLOADING && !state.awaitingNetworkChoice) {
+            state.copy(downloadFraction = fraction.coerceIn(0f, 1f))
+        } else {
+            state
+        }
 
     fun onDownloadFinished(state: OnboardingState): OnboardingState =
         if (state.step == OnboardingStep.DOWNLOADING) state.copy(step = OnboardingStep.FIRST_CHAT, downloadFraction = 1f) else state
 
     fun onDownloadFailed(state: OnboardingState, reason: String): OnboardingState =
-        state.copy(step = OnboardingStep.RECOMMENDED, error = reason)
+        state.copy(
+            step = OnboardingStep.RECOMMENDED,
+            error = reason,
+            awaitingNetworkChoice = false,
+            waiting = null,
+            downloadFraction = 0f,
+        )
 
     fun finish(state: OnboardingState): OnboardingState =
         if (state.step == OnboardingStep.FIRST_CHAT) state.copy(step = OnboardingStep.DONE) else state
