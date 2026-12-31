@@ -106,6 +106,56 @@ class UpdateInfoTest {
         assertFalse(UpdateDecision.shouldOffer(null, "0.2.0-debug", 2))
     }
 
+    /**
+     * Test builds are tagged debug-build-<n>, which contains no semver. Skipping them made the
+     * updater blind to every test build and report "already newest" forever.
+     */
+    @Test
+    fun debugBuildTagsWithoutSemverAreStillOffered() {
+        val json = """
+        [
+          {"tag_name":"v0.2.0","prerelease":false,"draft":false,"assets":[
+            {"name":"hydra-v0.2.0-debug.apk","size":100,"browser_download_url":"https://x/a.apk"}]},
+          {"tag_name":"debug-build-14","prerelease":true,"draft":false,"assets":[
+            {"name":"hydra-debug-build-14-vc136-debug.apk","size":200,"browser_download_url":"https://x/b.apk"}]},
+          {"tag_name":"debug-build-15","prerelease":true,"draft":false,"assets":[
+            {"name":"hydra-debug-build-15-vc139-debug.apk","size":300,"browser_download_url":"https://x/c.apk"}]}
+        ]
+        """.trimIndent()
+        val info = UpdateInfoParser.newestApk(json)
+        assertTrue(info != null)
+        assertEquals(139, info!!.versionCode)
+        assertEquals("https://x/c.apk", info.downloadUrl)
+        // The installed app is vc136, so 139 is an update; vc139 itself is not.
+        assertTrue(UpdateDecision.shouldOffer(info, "0.4.0-debug", 136))
+        assertFalse(UpdateDecision.shouldOffer(info, "0.4.0-debug", 139))
+    }
+
+    @Test
+    fun ciBuiltAssetOutranksHandMadeReleaseWithoutVersionCode() {
+        val json = """
+        [
+          {"tag_name":"v9.9.9","prerelease":false,"draft":false,"assets":[
+            {"name":"handmade.apk","size":1,"browser_download_url":"https://x/h.apk"}]},
+          {"tag_name":"debug-build-16","prerelease":true,"draft":false,"assets":[
+            {"name":"hydra-debug-build-16-vc140-debug.apk","size":2,"browser_download_url":"https://x/ci.apk"}]}
+        ]
+        """.trimIndent()
+        val info = UpdateInfoParser.newestApk(json)!!
+        // A hand-made v9.9.9 with no vc<N> must not beat the CI artifact.
+        assertEquals("https://x/ci.apk", info.downloadUrl)
+        assertEquals(140, info.versionCode)
+    }
+
+    @Test
+    fun releaseWithoutSemverAndWithoutVersionCodeIsIgnored() {
+        // No semver in the tag and no vc<N> in the asset: nothing to compare on, so skip it.
+        assertNull(UpdateInfoParser.newestApk(
+            """[{"tag_name":"latest","assets":[{"name":"app.apk",
+              "browser_download_url":"https://x/app.apk"}]}]""",
+        ))
+    }
+
     @Test
     fun blankDownloadUrlIsNeverOffered() {
         val broken = UpdateInfo("1.0.0", 999, "", "a.apk", 1L, null, false)
