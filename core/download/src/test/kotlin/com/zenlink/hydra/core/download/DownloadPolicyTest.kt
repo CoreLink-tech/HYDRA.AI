@@ -1,5 +1,6 @@
 package com.zenlink.hydra.core.download
 
+import com.zenlink.hydra.core.model.DownloadNetworkMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -77,14 +78,12 @@ class DownloadPolicyTest {
     }
 
     @Test
-    fun wifiOnlyWaitsOnCellularUnlessAllowed() {
-        assertEquals(NetworkPolicy.Decision.WAIT_FOR_WIFI,
-            NetworkPolicy.decide(onWifi = false, wifiOnly = true, userAllowsCellular = false))
-        assertEquals(NetworkPolicy.Decision.PROCEED,
-            NetworkPolicy.decide(onWifi = false, wifiOnly = true, userAllowsCellular = true))
-        assertEquals(NetworkPolicy.Decision.PROCEED,
-            NetworkPolicy.decide(onWifi = false, wifiOnly = false, userAllowsCellular = false))
-        assertEquals(NetworkPolicy.Decision.PROCEED,
-            NetworkPolicy.decide(onWifi = true, wifiOnly = true, userAllowsCellular = false))
+    fun meteredModeIsAllowedToStartWithoutWifi() {
+        // Regression: "Wi-Fi only" used to be the only switch, and a phone on mobile data alone
+        // queued a job that could never run. The mode now decides, see NetworkPolicyTest.
+        assertEquals(
+            NetworkPolicy.Decision.PROCEED,
+            NetworkPolicy.decide(DownloadNetworkMode.WIFI_OR_DATA, onWifi = false, onCellular = true),
+        )
     }
 }

@@ -131,7 +131,7 @@ private fun HydraRoot(online: Boolean) {
                             settings = settingsRepo,
                             downloads = app.downloads,
                             deviceProfile = { DeviceChecker(app).snapshot() },
-                            wifiOnly = { settingsRepo.observe().first().wifiOnlyDownloads },
+                            rememberedMode = { settingsRepo.observe().first().downloadNetworkMode },
                             onFinished = { nav.navigate(Route.Chat.path) { popUpTo(0) } },
                         )
                     })

@@ -20,15 +20,19 @@ class HttpModelFetcher(
     }
 
     /**
-     * @param onProgress called with (downloaded, total) as bytes arrive.
+     * @param onProgress called with (downloaded, total) as bytes arrive. Suspending so the caller can
+     *   persist progress and have those writes ordered before the terminal result.
      * @param isCancelled polled between chunks so a cancel stops quickly and keeps the partial file.
+     * @param onVerifying called once streaming ends and sha256 hashing begins, before the read of a
+     *   multi-GB file that can take tens of seconds.
      */
-    fun fetch(
+    suspend fun fetch(
         descriptor: ModelDescriptor,
         partFile: File,
         finalFile: File,
-        onProgress: (Long, Long) -> Unit,
+        onProgress: suspend (Long, Long) -> Unit,
         isCancelled: () -> Boolean,
+        onVerifying: suspend () -> Unit = {},
     ): Result {
         val total = descriptor.sizeBytes
         val have = if (partFile.exists()) partFile.length() else 0L
@@ -36,7 +40,7 @@ class HttpModelFetcher(
         var offset = when (plan) {
             ResumePlan.FromScratch -> 0L
             is ResumePlan.Continue -> plan.offset
-            ResumePlan.AlreadyComplete -> return verifyAndInstall(descriptor, partFile, finalFile)
+            ResumePlan.AlreadyComplete -> return verifyAndInstall(descriptor, partFile, finalFile, onVerifying)
         }
         if (offset == 0L && partFile.exists()) partFile.delete()
 
@@ -82,13 +86,19 @@ class HttpModelFetcher(
                 return Result.Failed(DownloadFailure.IO_ERROR, e.message ?: "write error")
             }
         }
-        return verifyAndInstall(descriptor, partFile, finalFile)
+        return verifyAndInstall(descriptor, partFile, finalFile, onVerifying)
     }
 
-    private fun verifyAndInstall(descriptor: ModelDescriptor, partFile: File, finalFile: File): Result {
+    private suspend fun verifyAndInstall(
+        descriptor: ModelDescriptor,
+        partFile: File,
+        finalFile: File,
+        onVerifying: suspend () -> Unit,
+    ): Result {
         if (!partFile.exists() || partFile.length() != descriptor.sizeBytes) {
             return Result.Failed(DownloadFailure.IO_ERROR, "incomplete download")
         }
+        onVerifying()
         val actual = Integrity.sha256(partFile)
         if (!Integrity.matches(actual, descriptor.sha256)) {
             partFile.delete()

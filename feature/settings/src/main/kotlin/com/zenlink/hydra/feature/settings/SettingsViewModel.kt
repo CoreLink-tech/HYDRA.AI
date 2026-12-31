@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.zenlink.hydra.core.database.repo.SettingsRepository
 import com.zenlink.hydra.core.download.ModelDownloads
 import com.zenlink.hydra.core.model.AppSettings
+import com.zenlink.hydra.core.model.DownloadNetworkMode
 import com.zenlink.hydra.core.model.ModelCatalog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,7 +36,8 @@ class SettingsViewModel(
         }
     }
 
-    fun setWifiOnly(value: Boolean) = viewModelScope.launch { settings.setWifiOnly(value) }
+    fun setDownloadNetworkMode(mode: DownloadNetworkMode) =
+        viewModelScope.launch { settings.setDownloadNetworkMode(mode) }
 
     fun setCrashReporting(value: Boolean) = viewModelScope.launch { settings.setCrashReporting(value) }
 

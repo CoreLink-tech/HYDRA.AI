@@ -74,10 +74,16 @@ Nothing below is fully configured for a production release. Each item must be co
 ### Feature modules and app wiring
 - Feature screens exist and unit-test their pure logic; the UI itself has not been fully verified on a physical device.
 - Full `assembleDebug` requires `bash scripts/vendor-llama.sh` first (native sources are not committed).
-- Wi-Fi-only downloads use WorkManager's `UNMETERED` constraint.
+- Downloads ask which connection they may use (Wi-Fi only / mobile data only / either). Each maps to a
+  WorkManager constraint: `UNMETERED`, `METERED`, `CONNECTED`. A job whose network is not present stays
+  queued and says so on screen; `ExistingWorkPolicy.REPLACE` lets a changed choice take effect.
 
 ### Downloads
-- `core:download` has a real OkHttp resumable fetcher, SHA-256 verification, and a WorkManager worker. It still needs a production base URL and real checksums before models can be downloaded end-to-end against R2.
+- `core:download` has a real OkHttp resumable fetcher, SHA-256 verification, and a WorkManager worker.
+  The worker writes the model record (`DOWNLOADING` / `VERIFYING` / `INSTALLED` / `PAUSED` / `FAILED`)
+  through `DownloadBus.recordStore`, installed by `HydraApp`, so progress survives navigation, a screen
+  that opens late, and an app restart — and so chat can resolve the file path.
+  It still needs a production base URL and real checksums before models can be downloaded end-to-end against R2.
 
 ### Signing
 - Release signing activates only when `keystore.properties` exists locally. See `keystore.properties.example` and `RELEASE.md`.

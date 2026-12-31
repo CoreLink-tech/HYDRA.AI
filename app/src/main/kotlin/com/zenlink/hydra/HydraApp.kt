@@ -7,9 +7,12 @@ import com.zenlink.hydra.core.database.HydraDatabase
 import com.zenlink.hydra.core.database.repo.ChatRepository
 import com.zenlink.hydra.core.database.repo.ModelRepository
 import com.zenlink.hydra.core.database.repo.SettingsRepository
+import com.zenlink.hydra.core.download.DownloadBus
+import com.zenlink.hydra.core.download.DownloadRecordStore
 import com.zenlink.hydra.core.download.ModelDownloads
 import com.zenlink.hydra.core.download.WorkModelDownloads
 import com.zenlink.hydra.core.llama.LlamaEngine
+import com.zenlink.hydra.core.model.InstalledModel
 import com.zenlink.hydra.core.monitoring.Consent
 import com.zenlink.hydra.core.monitoring.ConsentGatedReporter
 import com.zenlink.hydra.core.monitoring.CrashReporter
@@ -30,6 +33,12 @@ class HydraApp : Application(), AppContainer {
         super.onCreate()
         LocalCrashLog.install(this)
         LocalCrashLog.capturePreviousProcessExit(this)
+        // Download progress and the installed-file record are written through the model repository,
+        // so a screen that was never open (or a restarted app) still knows the real state.
+        DownloadBus.recordStore = object : DownloadRecordStore {
+            override suspend fun save(record: InstalledModel) = models.save(record)
+            override suspend fun forget(modelId: String) = models.forget(modelId)
+        }
     }
 
     override val database: HydraDatabase by lazy { HydraDatabase.open(this) }

@@ -14,10 +14,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.zenlink.hydra.core.designsystem.HydraCard
+import com.zenlink.hydra.core.designsystem.HydraChoice
+import com.zenlink.hydra.core.designsystem.HydraChoiceDialog
 import com.zenlink.hydra.core.designsystem.HydraKeyValue
 import com.zenlink.hydra.core.designsystem.HydraProgress
 import com.zenlink.hydra.core.designsystem.HydraSecondaryButton
@@ -25,12 +30,14 @@ import com.zenlink.hydra.core.designsystem.HydraSectionTitle
 import com.zenlink.hydra.core.designsystem.HydraTag
 import com.zenlink.hydra.core.download.StoragePolicy
 import com.zenlink.hydra.core.model.ByteFormat
+import com.zenlink.hydra.core.model.DownloadNetworkMode
 import com.zenlink.hydra.core.model.ModelState
 
 /** Catalogue of models with download, progress, storage, delete and switch controls. */
 @Composable
 fun ModelsScreen(viewModel: ModelsViewModel) {
     val state by viewModel.state.collectAsState()
+    var pendingMode by remember(state.askingNetworkFor) { mutableStateOf(state.networkMode) }
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
@@ -40,7 +47,7 @@ fun ModelsScreen(viewModel: ModelsViewModel) {
             Text("Models", style = MaterialTheme.typography.headlineSmall)
             Text(
                 "Stored on this phone: ${ByteFormat.human(state.installedBytes)}" +
-                    if (state.wifiOnly) ". Downloads wait for Wi-Fi." else ".",
+                    ModelsPlanner.networkSummary(state.networkMode),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -59,6 +66,19 @@ fun ModelsScreen(viewModel: ModelsViewModel) {
                 onSwitch = { viewModel.switchTo(row.descriptor.id) },
             )
         }
+    }
+    state.askingNetworkFor?.let { modelId ->
+        val name = state.rows.firstOrNull { it.descriptor.id == modelId }?.descriptor?.displayName.orEmpty()
+        HydraChoiceDialog(
+            title = "Download $name",
+            choices = DownloadNetworkMode.entries.map { HydraChoice(it.label, it.detail) },
+            selectedIndex = DownloadNetworkMode.entries.indexOf(pendingMode),
+            onSelect = { index -> DownloadNetworkMode.entries.getOrNull(index)?.let { pendingMode = it } },
+            confirmLabel = "Start download",
+            footnote = ModelsPlanner.networkFootnote(pendingMode),
+            onConfirm = { viewModel.confirmNetworkChoice(pendingMode) },
+            onDismiss = viewModel::dismissNetworkChoice,
+        )
     }
 }
 
@@ -83,6 +103,10 @@ private fun ModelRowCard(
         HydraKeyValue("Status", stateLabel(row))
         if (row.state == ModelState.INSTALLED && row.localPath != null) {
             HydraKeyValue("On this phone", ByteFormat.human(d.installedSizeBytes))
+        }
+        row.waiting?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(it, color = MaterialTheme.colorScheme.tertiary)
         }
         when (row.storage) {
             StoragePolicy.Verdict.BLOCKED_INSUFFICIENT ->
@@ -109,11 +133,14 @@ private fun ModelRowCard(
     }
 }
 
-private fun stateLabel(row: ModelRow): String = when (row.state) {
-    ModelState.NOT_DOWNLOADED -> "Not downloaded"
-    ModelState.DOWNLOADING -> "Downloading"
-    ModelState.PAUSED -> "Paused"
-    ModelState.VERIFYING -> "Checking file"
-    ModelState.INSTALLED -> if (row.isActive) "Ready, in use" else "Ready"
-    ModelState.FAILED -> "Failed"
+private fun stateLabel(row: ModelRow): String = when {
+    row.waiting != null -> "Queued, waiting for network"
+    else -> when (row.state) {
+        ModelState.NOT_DOWNLOADED -> "Not downloaded"
+        ModelState.DOWNLOADING -> "Downloading"
+        ModelState.PAUSED -> "Paused"
+        ModelState.VERIFYING -> "Checking file"
+        ModelState.INSTALLED -> if (row.isActive) "Ready, in use" else "Ready"
+        ModelState.FAILED -> "Failed"
+    }
 }
