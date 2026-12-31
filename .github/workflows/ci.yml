@@ -58,6 +58,7 @@ jobs:
       - name: Unit tests
         run: |
           ./gradlew :core:model:testDebugUnitTest \
+                    :core:llama:testDebugUnitTest \
                     :core:billing:testDebugUnitTest \
                     :core:sharing:testDebugUnitTest \
                     :core:download:testDebugUnitTest \
