@@ -46,12 +46,21 @@ class LlamaEngine(
     var isLoaded: Boolean = false
         private set
 
+    /**
+     * Which model file is resident. Without this, `isLoaded` alone would let a model switch keep
+     * answering from the previously loaded model.
+     */
+    @Volatile
+    var loadedModelPath: String? = null
+        private set
+
     /** Returns null on success, otherwise a message suitable for showing the user. */
     suspend fun load(path: String, config: LoadConfig = LoadConfig()): String? =
         withContext(Dispatchers.Default) {
             lock.withLock {
                 val error = bridge.load(path, config)
                 isLoaded = error.isEmpty()
+                loadedModelPath = if (error.isEmpty()) path else null
                 error.ifEmpty { null }
             }
         }
@@ -60,6 +69,18 @@ class LlamaEngine(
         lock.withLock {
             bridge.release()
             isLoaded = false
+            loadedModelPath = null
+        }
+    }
+
+    /**
+     * Runs a throwaway generation so the first real reply does not pay for paging the weights in and
+     * spinning up the thread pool. Cheap: it stops as soon as the first token is sampled.
+     */
+    suspend fun prime() = withContext(Dispatchers.Default) {
+        lock.withLock {
+            if (!isLoaded) return@withLock
+            runCatching { bridge.generate("Hi", SampleConfig(maxNewTokens = 4)) { false } }
         }
     }
 

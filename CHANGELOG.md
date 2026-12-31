@@ -5,6 +5,34 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] – 2027-01-01
+
+Chat history is reachable, and the first reply stops paying for model load.
+
+### Fixed
+- **Saved chats were unreachable.** Every message was written to the database, but the chat screen
+  always opened with `initialChatId = null`, so the app started blank and nothing listed the stored
+  conversations — history looked unsaved. The screen now reopens the conversation you were last in,
+  and the drawer lists recent chats (title + message count) to jump back into.
+- **Switching models kept answering from the old one.** `LlamaEngine.isLoaded` did not record *which*
+  model was resident, so picking a different model still generated from the previous one. The engine
+  now tracks `loadedModelPath` and reloads when it differs.
+
+### Added
+- **Model preload and warm-up.** Opening the chat screen loads the model in the background and runs a
+  four-token throwaway generation, so the first real message does not pay for reading a ~500 MB file
+  off flash and spinning up the thread pool. Preload is quiet: a fresh install with no model does not
+  open on a "pick a model" banner.
+- **Prompt history budget** (`ChatPromptBudget`): the newest turns are kept and older ones dropped, so
+  prefill — and therefore time-to-first-token — stays flat instead of growing with chat length. The
+  newest message is never dropped.
+- `Settings.lastChatId`, persisted so the right conversation comes back after a restart.
+- `ChatPromptBudgetTest` (oldest-first dropping, oversized newest message, chronological order).
+
+### Notes
+- The model stays resident for the life of the app process, so the second and later chats in a session
+  are already warm.
+
 ## [0.3.0] – 2027-01-01
 
 Generation was effectively unusable on device: replies never appeared. Two independent causes, plus

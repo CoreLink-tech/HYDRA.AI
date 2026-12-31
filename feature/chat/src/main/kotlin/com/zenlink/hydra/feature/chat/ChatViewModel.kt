@@ -9,6 +9,7 @@ import com.zenlink.hydra.core.llama.LlamaEngine
 import com.zenlink.hydra.core.llama.LoadConfig
 import com.zenlink.hydra.core.llama.SampleConfig
 import com.zenlink.hydra.core.model.ChatMessage
+import com.zenlink.hydra.core.model.ChatSummary
 import com.zenlink.hydra.core.model.MessageRole
 import com.zenlink.hydra.core.model.MessageStatus
 import com.zenlink.hydra.core.model.ModelCatalog
@@ -55,6 +56,7 @@ class ChatViewModel(
     private var liveReply: ReplyState? = null
     private var dbMessages: List<ChatMessage> = emptyList()
     private var lastPersistMs = 0L
+    private val _recents = MutableStateFlow<List<ChatSummary>>(emptyList())
 
     init {
         initialChatId?.let { observeHistory(it) }
@@ -64,6 +66,34 @@ class ChatViewModel(
                 _state.update { it.copy(modelName = activeName) }
             }
         }
+        viewModelScope.launch { chats.observeChats().collect { _recents.value = it } }
+        viewModelScope.launch { resumeLastChat(initialChatId) }
+        // Load and warm the model while the user is still looking at the screen, so the first
+        // message does not pay for reading a ~500 MB file off flash.
+        viewModelScope.launch { preloadModel() }
+    }
+
+    /** Past conversations, newest first, for the drawer. */
+    val recents: StateFlow<List<ChatSummary>> get() = _recents
+
+    /**
+     * Reopens the conversation the user was last in. Without this the app always starts blank and
+     * saved history looks like it was never written, even though every message is in the database.
+     */
+    private suspend fun resumeLastChat(initialChatId: Long?) {
+        if (initialChatId != null) return
+        val id = settings.observe().first().lastChatId
+            ?: chats.observeChats().first().firstOrNull()?.id
+            ?: return
+        // Don't stomp on a chat the user already started or sent into.
+        if (_state.value.chatId != null || _state.value.messages.isNotEmpty()) return
+        _state.update { it.copy(chatId = id) }
+        observeHistory(id)
+    }
+
+    private suspend fun preloadModel() {
+        if (!ensureModelLoaded(quiet = true)) return
+        engine.prime()
     }
 
     fun send(text: String) {
@@ -87,6 +117,21 @@ class ChatViewModel(
         dbMessages = emptyList()
         lastPersistMs = 0L
         _state.value = ChatUiState(modelName = _state.value.modelName)
+        viewModelScope.launch { settings.setLastChatId(null) }
+    }
+
+    /** Reopens a saved conversation from the drawer. Messages are already in the database. */
+    fun openChat(chatId: Long) {
+        if (_state.value.chatId == chatId) return
+        turn?.cancel()
+        historyJob?.cancel()
+        liveId = null
+        liveReply = null
+        dbMessages = emptyList()
+        lastPersistMs = 0L
+        _state.value = ChatUiState(chatId = chatId, modelName = _state.value.modelName)
+        observeHistory(chatId)
+        viewModelScope.launch { settings.setLastChatId(chatId) }
     }
 
     fun dismissNotice() = _state.update { it.copy(notice = null) }
@@ -126,6 +171,7 @@ class ChatViewModel(
                 chats.createChat(activeId).also { id ->
                     _state.update { it.copy(chatId = id) }
                     observeHistory(id)
+                    settings.setLastChatId(id)
                 }
             }
             chatIdForPersist = chatId
@@ -139,7 +185,8 @@ class ChatViewModel(
             liveReply = ReplyState()
 
             val history = chats.messagesFor(chatId).filter { it.id != newId }
-            val fullPrompt = engine.buildPrompt(history)
+            // Cap the history: prefill cost grows with it, so an uncapped chat slows down over time.
+            val fullPrompt = engine.buildPrompt(ChatPromptBudget.select(history))
             val mode = settings.observe().first().performanceMode
             val sample = SampleConfig(maxNewTokens = mode.maxNewTokens)
 
@@ -170,23 +217,28 @@ class ChatViewModel(
         }
     }
 
-    private suspend fun ensureModelLoaded(): Boolean {
-        if (engine.isLoaded) return true
+    /**
+     * @param quiet suppresses the user-facing notices. Background preload uses this so a fresh
+     *   install with no model downloaded does not open on a "pick a model" banner.
+     */
+    private suspend fun ensureModelLoaded(quiet: Boolean = false): Boolean {
         val s = settings.observe().first()
         val id = s.activeModelId
         val record = id?.let { models.find(it) }
         val descriptor = id?.let { ModelCatalog.byId(it) }
         val path = record?.localPath
         if (record == null || descriptor == null || record.state != ModelState.INSTALLED || path == null) {
-            _state.update { it.copy(notice = "No model is ready yet. Pick one in Models.") }
+            if (!quiet) _state.update { it.copy(notice = "No model is ready yet. Pick one in Models.") }
             return false
         }
+        // Already resident and it is the model the user picked: nothing to pay for.
+        if (engine.isLoaded && engine.loadedModelPath == path) return true
         val error = engine.load(
             path,
             LoadConfig(contextTokens = descriptor.contextTokens, threads = s.performanceMode.threads),
         )
         if (error != null) {
-            _state.update { it.copy(notice = "Could not load the model: $error") }
+            if (!quiet) _state.update { it.copy(notice = "Could not load the model: $error") }
             return false
         }
         _state.update { it.copy(modelName = descriptor.displayName) }

@@ -13,6 +13,8 @@ data class AppSettings(
     val activeModelId: String? = null,
     val performanceMode: PerformanceMode = PerformanceMode.STANDARD,
     val onboardingComplete: Boolean = false,
+    /** Conversation to reopen when the chat screen opens. Null only before the first chat. */
+    val lastChatId: Long? = null,
 ) {
     /** Derived, not stored: the old boolean switch means exactly [DownloadNetworkMode.WIFI_ONLY]. */
     val wifiOnlyDownloads: Boolean get() = downloadNetworkMode == DownloadNetworkMode.WIFI_ONLY
