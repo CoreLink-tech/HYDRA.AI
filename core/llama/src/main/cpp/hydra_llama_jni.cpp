@@ -43,14 +43,16 @@ Java_com_zenlink_hydra_core_llama_NativeBridge_nativeLoad(JNIEnv* env, jobject, 
 
 // Kotlin: external fun nativeGenerate(prompt: String, temperature: Float, topP: Float, topK: Int,
 //                                     maxNewTokens: Int, seed: Int, sink: TokenSink): String
-// Pieces are delivered to sink.onToken(String): Boolean (false cancels). Returns the stop reason.
+// Pieces are delivered as RAW UTF-8 bytes through sink.onToken(ByteArray): Boolean (false cancels).
+// Bytes, not NewStringUTF: a code point can straddle two tokens, and modified-UTF-8 conversion of
+// a half-written character mangles it (or fails outright on emoji).
 JNIEXPORT jstring JNICALL
 Java_com_zenlink_hydra_core_llama_NativeBridge_nativeGenerate(JNIEnv* env, jobject, jstring prompt,
                                                               jfloat temperature, jfloat topP,
                                                               jint topK, jint maxNewTokens,
                                                               jint seed, jobject sink) {
     jclass sinkClass = env->GetObjectClass(sink);
-    jmethodID onToken = env->GetMethodID(sinkClass, "onToken", "(Ljava/lang/String;)Z");
+    jmethodID onToken = env->GetMethodID(sinkClass, "onToken", "([B)Z");
     env->DeleteLocalRef(sinkClass);
     if (!onToken) return toJ(env, "internal error: sink");
 
@@ -64,12 +66,25 @@ Java_com_zenlink_hydra_core_llama_NativeBridge_nativeGenerate(JNIEnv* env, jobje
     opts.maxNewTokens = maxNewTokens;
     opts.seed = static_cast<uint32_t>(seed);
 
-    std::string reason = gEngine->generate(toStd(env, prompt), opts, [&](const std::string& piece) {
-        jstring jp = env->NewStringUTF(piece.c_str());
-        jboolean keepGoing = env->CallBooleanMethod(sink, onToken, jp);
-        env->DeleteLocalRef(jp);
+    bool sinkFailed = false;
+    std::string reason = gEngine->generate(toStd(env, prompt), opts,
+                                           [&](const char* data, size_t len) -> bool {
+        jbyteArray arr = env->NewByteArray(static_cast<jsize>(len));
+        if (!arr) return false;  // allocation failure: stop, the pending OOM stays raised
+        env->SetByteArrayRegion(arr, 0, static_cast<jsize>(len),
+                                reinterpret_cast<const jbyte*>(data));
+        jboolean keepGoing = env->CallBooleanMethod(sink, onToken, arr);
+        env->DeleteLocalRef(arr);
+        if (env->ExceptionCheck()) {
+            // Never unwind through native frames: log it and end generation cleanly.
+            env->ExceptionDescribe();
+            env->ExceptionClear();
+            sinkFailed = true;
+            return false;
+        }
         return keepGoing == JNI_TRUE;
     });
+    if (sinkFailed) return toJ(env, "token sink failed");
     return toJ(env, reason);
 }
 

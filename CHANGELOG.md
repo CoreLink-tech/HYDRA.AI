@@ -5,6 +5,41 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] – 2027-01-01
+
+Generation was effectively unusable on device: replies never appeared. Two independent causes, plus
+in-app updates.
+
+### Fixed
+- **Inference compiled without optimisation.** AGP passes `CMAKE_BUILD_TYPE=Debug` for debuggable
+  builds, so llama.cpp and ggml were built `-O0` — tens of times slower, which looked exactly like a
+  spinner that never produced a token. `core/llama/build.gradle.kts` now requests
+  `RelWithDebInfo`, and `CMakeLists.txt` forces it so a stray build-type flag cannot undo it.
+- **Emoji and split characters could be mangled.** `hydra_llama_jni.cpp` passed each token piece to
+  `NewStringUTF`, but a multi-byte character routinely straddles two tokens, and modified-UTF-8
+  conversion of a half-written sequence corrupts it. Native now delivers raw bytes;
+  `Utf8StreamDecoder` reassembles them and emits only complete characters, flushing at the end.
+  A failing token sink is now caught at the JNI boundary instead of unwinding through native frames.
+
+### Added
+- **Timing logs in logcat** under `HydraLlama`: model load, context setup, prefill duration,
+  time-to-first-token, and total tokens — so a slow device is distinguishable from a hang.
+- **In-app updates for debug builds.** Settings gains a debug-only "Check for update" that lists this
+  repository's GitHub Releases (pre-releases included), downloads the newest APK, verifies its
+  published `sha256`, and opens Android's installer. `REQUEST_INSTALL_PACKAGES` and the `FileProvider`
+  live in `app/src/debug/AndroidManifest.xml`, so release builds contain neither.
+- **A committed test-only debug keystore** (`app/debug/debug.keystore`, alias `androiddebugkey`) used
+  by the debug signingConfig only, so CI builds share one signer and updates install over the old app
+  instead of demanding an uninstall. Release signing still uses gitignored `keystore.properties`.
+  Documented and risk-assessed in SECURITY.md.
+- `versionCode = 100 + GITHUB_RUN_NUMBER` on CI, and release assets are named
+  `hydra-<tag>-vc<code>-debug.apk` so the updater can compare builds.
+- Tests: `Utf8StreamDecoderTest` (characters split across tokens, byte-at-a-time streams, invalid
+  bytes, buffers smaller than the input), `LlamaEngineStreamTest`, `UpdateInfoTest`.
+
+### Notes
+- Builds published before the committed debug key cannot be updated in place: uninstall once first.
+
 ## [0.2.0] – 2026-12-31
 
 Model downloads no longer sit silently at 0%, and the user is asked which network to spend.

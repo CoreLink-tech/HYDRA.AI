@@ -167,6 +167,8 @@ private fun HydraRoot(online: Boolean) {
                             downloads = app.downloads,
                             wipeLocalData = { app.database.clearAllTables() },
                             observed = settingsRepo.observe(),
+                            // Release builds pass null, so the update section never appears there.
+                            updates = if (BuildConfig.DEBUG) ApkUpdateService(app) else null,
                         )
                     })
                     // Entitlement is observed from app.billing (MockBillingGateway while
@@ -183,6 +185,7 @@ private fun HydraRoot(online: Boolean) {
                             entitlement = entitlement,
                             nowMs = nowMs,
                         ),
+                        debugTools = BuildConfig.DEBUG,
                     )
                 }
             }

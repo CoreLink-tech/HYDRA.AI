@@ -3,10 +3,25 @@
 ## Versioning
 
 - **Format:** `MAJOR.MINOR.PATCH` with optional prerelease suffix
-- **Source of truth:** `app/build.gradle.kts` → `versionName` / `versionCode`
+- **versionName:** `app/build.gradle.kts` (debug builds append `-debug`)
+- **versionCode:** on CI it is `100 + GITHUB_RUN_NUMBER`, computed in `app/build.gradle.kts` from the
+  Actions environment. Local builds use the committed fallback. `GITHUB_RUN_NUMBER` is per-workflow,
+  so every shipped APK must come from `build-apk.yml` to stay monotonic.
 - **Changelog:** update [CHANGELOG.md](CHANGELOG.md) before tagging
 
-Current engineering alpha: **0.1.0** (`versionCode = 1`).
+### Updates install over the old app
+
+Debug builds are signed with the committed test key `app/debug/debug.keystore` (see SECURITY.md), so a
+new APK installs **over** the previous one and keeps the encrypted chat database and downloaded model.
+`build-apk.yml` verifies the APK's certificate matches that key and fails otherwise.
+
+One exception: builds published **before** this key existed were signed by a runner-generated key. The
+first new build cannot install over them — uninstall once, then updates work from then on.
+
+The asset name carries the code (`hydra-v0.3.0-vc129-debug.apk`) because GitHub release metadata has no
+versionCode field; the in-app updater parses `vc<N>` from it to decide whether a build is newer.
+
+Current engineering alpha: **0.3.0**.
 
 ## What “v0.1.0” means
 

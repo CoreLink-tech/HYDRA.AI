@@ -21,6 +21,11 @@ secrets.properties
 *.p12
 service-account*.json
 
+# Single committed exception: the TEST-ONLY debug keystore used by the debug signingConfig.
+# It is not a secret (password "android", documented in SECURITY.md) and is never used for
+# release signing. Nothing else under this pattern may ever be committed.
+!app/debug/debug.keystore
+
 # Environment / local config
 .env
 .env.*

@@ -87,9 +87,15 @@ class LlamaEngine(
                         trySend(GenerationEvent.Failed("model not loaded"))
                         return@withLock
                     }
-                    val reason = bridge.generate(prompt, config) { piece ->
-                        trySend(GenerationEvent.Token(piece)).isSuccess
+                    // Native hands over raw bytes; a character may straddle two tokens, so decode
+                    // incrementally and only emit characters that are complete.
+                    val decoder = Utf8StreamDecoder()
+                    val reason = bridge.generate(prompt, config) { bytes ->
+                        val text = decoder.feed(bytes)
+                        text.isEmpty() || trySend(GenerationEvent.Token(text)).isSuccess
                     }
+                    val tail = decoder.flush()
+                    if (tail.isNotEmpty()) trySend(GenerationEvent.Token(tail))
                     val event = when (reason) {
                         "end" -> GenerationEvent.Done(StopReason.END)
                         "length" -> GenerationEvent.Done(StopReason.LENGTH)
@@ -115,7 +121,8 @@ class LlamaEngine(
 /** Seam for tests: production uses [JniGateway], unit tests use a fake. */
 interface NativeGateway {
     fun load(path: String, config: LoadConfig): String
-    fun generate(prompt: String, config: SampleConfig, onToken: (String) -> Boolean): String
+    /** Delivers raw UTF-8 pieces; a code point may be split across two calls. */
+    fun generate(prompt: String, config: SampleConfig, onToken: (ByteArray) -> Boolean): String
     fun cancel()
     fun release()
 }
@@ -124,7 +131,7 @@ internal object JniGateway : NativeGateway {
     override fun load(path: String, config: LoadConfig): String =
         NativeBridge.nativeLoad(path, config.contextTokens, config.threads, config.batchTokens)
 
-    override fun generate(prompt: String, config: SampleConfig, onToken: (String) -> Boolean): String =
+    override fun generate(prompt: String, config: SampleConfig, onToken: (ByteArray) -> Boolean): String =
         NativeBridge.nativeGenerate(
             prompt, config.temperature, config.topP, config.topK, config.maxNewTokens, config.seed,
             TokenSink { onToken(it) },

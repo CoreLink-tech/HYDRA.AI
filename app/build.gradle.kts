@@ -14,6 +14,14 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+// TEST-ONLY debug key, committed on purpose (see SECURITY.md). Password is "android".
+// Never reference this from the release signingConfig.
+val debugKeystore = file("debug/debug.keystore")
+
+// Every CI build gets a fresh, monotonically increasing versionCode so an in-app update can tell
+// builds apart. GITHUB_RUN_NUMBER is per-workflow: shipped APKs all come from build-apk.yml.
+val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+
 android {
     namespace = "com.zenlink.hydra"
     compileSdk = 35
@@ -23,8 +31,8 @@ android {
         applicationId = "com.zenlink.hydra"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = ciRunNumber?.let { 100 + it } ?: 2
+        versionName = "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Online endpoints. Empty string = offline-only build (in-memory relay stub).
@@ -43,6 +51,16 @@ android {
                 keyPassword = keystoreProperties["keyPassword"] as String
             }
         }
+        if (debugKeystore.exists()) {
+            // Debug only. Same key everywhere => new builds install over old ones and keep app data.
+            create("hydraDebug") {
+                storeFile = debugKeystore
+                storeType = "PKCS12"
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
     }
 
     buildTypes {
@@ -57,6 +75,12 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            // The committed test key, so CI and every dev machine produce the same signer and an
+            // update installs over the previous build instead of requiring an uninstall.
+            // Falls back to AGP's generated local debug key if the file is absent.
+            if (debugKeystore.exists()) {
+                signingConfig = signingConfigs.getByName("hydraDebug")
+            }
         }
     }
 

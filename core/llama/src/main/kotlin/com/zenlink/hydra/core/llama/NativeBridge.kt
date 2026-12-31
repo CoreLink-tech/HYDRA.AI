@@ -35,5 +35,6 @@ internal object NativeBridge {
 
 /** Called from native code for every decoded piece. Return false to stop generation. */
 internal fun interface TokenSink {
-    fun onToken(piece: String): Boolean
+    /** Raw UTF-8 bytes: one code point may arrive split across two calls. */
+    fun onToken(bytes: ByteArray): Boolean
 }

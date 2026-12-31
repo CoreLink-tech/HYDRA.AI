@@ -11,6 +11,11 @@ if(NOT EXISTS "${LLAMA_DIR}/include/llama.h")
     "llama.cpp not found at ${LLAMA_DIR}. Run scripts/vendor-llama.sh first (see README).")
 endif()
 
+# Always compile the inference engine optimised. AGP passes CMAKE_BUILD_TYPE=Debug for debuggable
+# builds, and ggml/llama.cpp at -O0 is tens of times slower — it presents as a spinner that never
+# produces a token. RelWithDebInfo keeps symbols for crash reports.
+set(CMAKE_BUILD_TYPE "RelWithDebInfo" CACHE STRING "Build type forced for inference speed" FORCE)
+
 # Only build the libraries we link against. No tools, examples, tests or HTTP server.
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_COMMON OFF CACHE BOOL "" FORCE)
