@@ -2,6 +2,7 @@ package com.zenlink.hydra.core.download
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 
 /**
@@ -16,9 +17,15 @@ class DeviceConnectivity(private val context: Context) {
 
     private fun has(test: (NetworkCapabilities) -> Boolean): Boolean {
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
-        return cm.activeNetworks.any { network ->
-            val caps = cm.getNetworkCapabilities(network) ?: return@any false
-            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && test(caps)
+        // allNetworks, not activeNetworks: the latter is not resolvable against the API 35 stubs
+        // and only reports the single default route, which is the wrong question here anyway -
+        // a download mode can be satisfied by any attached network of the right transport.
+        val networks: Array<Network> = cm.allNetworks
+        return networks.any { network: Network ->
+            val caps: NetworkCapabilities? = cm.getNetworkCapabilities(network)
+            caps != null &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                test(caps)
         }
     }
 }
