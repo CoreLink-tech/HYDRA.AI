@@ -91,6 +91,38 @@ jobs:
           echo "path=$APK" >> "$GITHUB_OUTPUT"
           ls -la app/build/outputs/apk || true
 
+      # Informational, never fails the build: tells you whether this APK can install over the
+      # newest published release without losing app data.
+      - name: Compare signer with the newest published release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          APK=${{ steps.apk.outputs.path }}
+          URL=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/releases?per_page=10" | python3 -c "
+          import sys, json
+          for r in json.load(sys.stdin):
+              for a in r.get('assets', []):
+                  if a['name'].endswith('.apk'):
+                      print(a['browser_download_url']); raise SystemExit
+          ")
+          if [ -z "${URL:-}" ]; then echo "No published APK release to compare against yet."; exit 0; fi
+          echo "comparing against: $URL"
+          curl -sL -o /tmp/previous.apk "$URL"
+          SIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          PREV=$("$SIGNER" verify --print-certs /tmp/previous.apk | grep 'certificate SHA-256 digest' | awk '{print $NF}' | tr 'A-F' 'a-f')
+          NEW=$("$SIGNER" verify --print-certs "$APK" | grep 'certificate SHA-256 digest' | awk '{print $NF}' | tr 'A-F' 'a-f')
+          echo "published cert: $PREV"
+          echo "this build    : $NEW"
+          if [ "$PREV" = "$NEW" ]; then
+            echo "This build installs over $(basename "$URL") and keeps chats plus the downloaded model."
+          else
+            echo "::warning::Different signer than $(basename "$URL"): one uninstall is required"
+            echo "::warning::before in-app updates work from that build onward."
+          fi
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
