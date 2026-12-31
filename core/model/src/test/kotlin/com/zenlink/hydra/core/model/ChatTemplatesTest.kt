@@ -11,6 +11,12 @@ import org.junit.Test
  */
 class ChatTemplatesTest {
 
+    // Built from escapes: the literal angle-bracket token was being dropped when this file was
+    // written, which silently weakened these expectations.
+    private val thinkOpen = "\u003Cthink\u003E"
+    private val thinkClose = "\u003C/think\u003E"
+    private val emptyThink get() = "$thinkOpen\n\n$thinkClose\n"
+
     private val today = "01 January 2027"
     private val history = listOf(
         ChatMessage(1, 1, MessageRole.USER, "hi", MessageStatus.COMPLETE, 1),
@@ -29,7 +35,7 @@ class ChatTemplatesTest {
                 "<|im_start|>user\nhi<|im_end|>\n" +
                 "<|im_start|>assistant\nhello<|im_end|>\n" +
                 "<|im_start|>user\nagain<|im_end|>\n" +
-                "<|im_start|>assistant\n\n\n\n",
+                "<|im_start|>assistant\n" + emptyThink + "\n",
             prompt,
         )
     }
@@ -38,9 +44,9 @@ class ChatTemplatesTest {
     @Test
     fun qwen35NeverLeavesAnOpenThinkBlock() {
         val prompt = render(ChatTemplateFamily.QWEN3_5)
-        assertTrue(prompt.endsWith("\n\n\n\n"))
-        assertEquals(1, Regex("").findAll(prompt).count())
-        assertEquals(1, Regex("</think>").findAll(prompt).count())
+        assertTrue(prompt.endsWith(emptyThink + "\n"))
+        assertEquals(1, Regex(thinkOpen).findAll(prompt).count())
+        assertEquals(1, Regex(thinkClose).findAll(prompt).count())
     }
 
     @Test
@@ -67,8 +73,8 @@ class ChatTemplatesTest {
         assertTrue(prompt.contains("Reasoning Mode: /no_think\n"))
         assertTrue(prompt.contains("## Custom Instructions\n\nS\n\n"))
         // Past assistant turns and the generation prompt both get an empty think block.
-        assertTrue(prompt.contains("<|im_start|>assistant\n\n\n\nhello<|im_end|>\n"))
-        assertTrue(prompt.endsWith("<|im_start|>assistant\n\n\n\n"))
+        assertTrue(prompt.contains("<|im_start|>assistant\n" + emptyThink + "hello<|im_end|>\n"))
+        assertTrue(prompt.endsWith("<|im_start|>assistant\n" + emptyThink))
         assertFalse(prompt.contains("/think\n"))
     }
 
