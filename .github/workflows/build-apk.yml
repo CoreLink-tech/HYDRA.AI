@@ -132,9 +132,10 @@ jobs:
           {
             echo "## Hydra.AI $VERSION"
             echo
-            echo "Engineering alpha. Attached binary is an **unsigned debug APK** (\`0.2.0-debug\`),"
-            echo "sideloadable for testing. Not a Play Store artifact: release signing requires"
-            echo "keystore secrets that are not configured in GitHub Actions. See RELEASE.md."
+            echo "Engineering alpha. Attached binary is a **debug-signed APK** (\`0.2.0-debug\`),"
+            echo "signed with the standard Android debug key and installable by sideloading."
+            echo "It is not release-signed, so it is not a Play Store artifact: release signing"
+            echo "requires keystore secrets that are not configured in GitHub Actions. See RELEASE.md."
             echo
             awk -v want="## [$VERSION]" '
               started && /^## \[/ { exit }
