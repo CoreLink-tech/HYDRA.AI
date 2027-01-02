@@ -1,7 +1,8 @@
 package com.zenlink.hydra.core.llama
 
 import com.zenlink.hydra.core.model.ChatMessage
-import com.zenlink.hydra.core.model.MessageRole
+import com.zenlink.hydra.core.model.ChatTemplateFamily
+import com.zenlink.hydra.core.model.ChatTemplates
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +26,10 @@ data class SampleConfig(
     val topK: Int = 40,
     val maxNewTokens: Int = 768,
     val seed: Int = 0,
+    /** Mild repeat penalty: small models otherwise loop. 1.0 disables it. */
+    val repetitionPenalty: Float = 1.1f,
+    /** How many recent tokens the penalty considers. */
+    val repetitionWindow: Int = 64,
 )
 
 /** Streamed output from one generation. Exactly one [Done] or [Failed] ends the flow. */
@@ -84,23 +89,26 @@ class LlamaEngine(
         }
     }
 
-    /** Formats chat history with ChatML, the template used by the curated Qwen models. */
-    fun buildPrompt(history: List<ChatMessage>, systemPrompt: String = DEFAULT_SYSTEM_PROMPT): String =
-        buildString {
-            append("<|im_start|>system\n").append(systemPrompt).append("<|im_end|>\n")
-            history.forEach { m ->
-                val role = if (m.role == MessageRole.USER) "user" else "assistant"
-                append("<|im_start|>").append(role).append("\n")
-                append(m.content).append("<|im_end|>\n")
-            }
-            append("<|im_start|>assistant\n")
-        }
+    /**
+     * Renders the prompt with the model's own template family. Using ChatML for everything was
+     * wrong: Phi-3.5 uses `<|system|>` / `<|user|>` / `<|assistant|>` turns closed by `<|end|>`.
+     */
+    fun buildPrompt(
+        history: List<ChatMessage>,
+        family: ChatTemplateFamily,
+        systemPrompt: String,
+        today: String,
+    ): String = ChatTemplates.render(family, systemPrompt, history, today)
 
     /**
      * Streams tokens for [prompt]. If the collector stops early, the native cancel flag is set
      * so generation ends after the current token.
      */
-    fun generate(prompt: String, config: SampleConfig = SampleConfig()): Flow<GenerationEvent> =
+    fun generate(
+        prompt: String,
+        config: SampleConfig = SampleConfig(),
+        stopTokens: List<String> = emptyList(),
+    ): Flow<GenerationEvent> =
         channelFlow {
             val worker = launch(Dispatchers.Default) {
                 lock.withLock {
@@ -111,16 +119,33 @@ class LlamaEngine(
                     // Native hands over raw bytes; a character may straddle two tokens, so decode
                     // incrementally and only emit characters that are complete.
                     val decoder = Utf8StreamDecoder()
-                    val reason = bridge.generate(prompt, config) { bytes ->
+                    val matcher = StopTokenMatcher(stopTokens)
+                    var hitStop = false
+                    val reason = bridge.generate(prompt, config) tokenSink@{ bytes ->
                         val text = decoder.feed(bytes)
-                        text.isEmpty() || trySend(GenerationEvent.Token(text)).isSuccess
+                        if (text.isEmpty()) return@tokenSink true
+                        val chunk = matcher.feed(text)
+                        if (chunk.emit.isNotEmpty() && !trySend(GenerationEvent.Token(chunk.emit)).isSuccess) {
+                            return@tokenSink false
+                        }
+                        if (chunk.stopped) {
+                            hitStop = true
+                            return@tokenSink false
+                        }
+                        true
                     }
-                    val tail = decoder.flush()
-                    if (tail.isNotEmpty()) trySend(GenerationEvent.Token(tail))
-                    val event = when (reason) {
-                        "end" -> GenerationEvent.Done(StopReason.END)
-                        "length" -> GenerationEvent.Done(StopReason.LENGTH)
-                        "cancelled" -> GenerationEvent.Done(StopReason.CANCELLED)
+                    if (!hitStop) {
+                        val tail = matcher.feed(decoder.flush())
+                        if (tail.emit.isNotEmpty()) trySend(GenerationEvent.Token(tail.emit))
+                        val rest = matcher.flush()
+                        if (rest.isNotEmpty()) trySend(GenerationEvent.Token(rest))
+                    }
+                    val event = when {
+                        // A stop string ended the turn: that is a normal finish, not a cancel.
+                        hitStop -> GenerationEvent.Done(StopReason.END)
+                        reason == "end" -> GenerationEvent.Done(StopReason.END)
+                        reason == "length" -> GenerationEvent.Done(StopReason.LENGTH)
+                        reason == "cancelled" -> GenerationEvent.Done(StopReason.CANCELLED)
                         else -> GenerationEvent.Failed(reason)
                     }
                     trySend(event)
@@ -132,11 +157,6 @@ class LlamaEngine(
                 if (worker.isActive) bridge.cancel()
             }
         }.buffer(Channel.UNLIMITED)
-
-    companion object {
-        const val DEFAULT_SYSTEM_PROMPT =
-            "You are Hydra, a private on-device assistant. Answer clearly and briefly."
-    }
 }
 
 /** Seam for tests: production uses [JniGateway], unit tests use a fake. */
@@ -155,6 +175,7 @@ internal object JniGateway : NativeGateway {
     override fun generate(prompt: String, config: SampleConfig, onToken: (ByteArray) -> Boolean): String =
         NativeBridge.nativeGenerate(
             prompt, config.temperature, config.topP, config.topK, config.maxNewTokens, config.seed,
+            config.repetitionPenalty, config.repetitionWindow,
             TokenSink { onToken(it) },
         )
 

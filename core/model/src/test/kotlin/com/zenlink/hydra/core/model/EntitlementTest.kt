@@ -1,5 +1,6 @@
 package com.zenlink.hydra.core.model
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,9 +18,11 @@ class EntitlementTest {
         assertFalse(Entitlement.FREE.isProActive(nowMs = 0L))
     }
 
+    /** Gating decision: the whole catalogue is free for now. Pro still exists for later use. */
     @Test
-    fun catalogueHasExactlyOneFreeModel() {
-        val free = ModelCatalog.all.filter { !it.requiresPro }
-        assertTrue(free.size == 1 && free.first().id == ModelCatalog.FREE_MODEL_ID)
+    fun catalogueIsEntirelyFreeForNow() {
+        assertEquals(9, ModelCatalog.all.size)
+        assertTrue(ModelCatalog.all.none { it.requiresPro })
+        assertTrue(ModelCatalog.byId(ModelCatalog.FREE_MODEL_ID) != null)
     }
 }

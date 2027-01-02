@@ -25,6 +25,9 @@ public:
         int32_t topK = 40;
         int32_t maxNewTokens = 768;
         uint32_t seed = 0;
+        // Mild repeat penalty; small models otherwise fall into loops. 1.0 disables it.
+        float repetitionPenalty = 1.1f;
+        int32_t repetitionWindow = 64;
     };
 
     Engine() = default;

@@ -32,6 +32,7 @@ import com.zenlink.hydra.core.download.StoragePolicy
 import com.zenlink.hydra.core.model.ByteFormat
 import com.zenlink.hydra.core.model.DownloadNetworkMode
 import com.zenlink.hydra.core.model.ModelState
+import com.zenlink.hydra.core.model.ModelTier
 
 /** Catalogue of models with download, progress, storage, delete and switch controls. */
 @Composable
@@ -57,14 +58,28 @@ fun ModelsScreen(viewModel: ModelsViewModel) {
             Spacer(Modifier.height(4.dp))
             HydraSectionTitle("Catalogue")
         }
-        items(state.rows, key = { it.descriptor.id }) { row ->
-            ModelRowCard(
-                row = row,
-                onDownload = { viewModel.download(row.descriptor.id) },
-                onCancel = { viewModel.cancel(row.descriptor.id) },
-                onDelete = { viewModel.delete(row.descriptor.id) },
-                onSwitch = { viewModel.switchTo(row.descriptor.id) },
-            )
+        // Grouped by tier so the three specialties sit together instead of a flat list of nine.
+        ModelTier.entries.forEach { tier ->
+            val tierRows = state.rows.filter { it.descriptor.tier == tier }
+            if (tierRows.isNotEmpty()) {
+                item(key = "tier-${tier.name}") {
+                    HydraSectionTitle(tier.label)
+                    Text(
+                        tier.blurb,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                items(tierRows, key = { it.descriptor.id }) { row ->
+                    ModelRowCard(
+                        row = row,
+                        onDownload = { viewModel.download(row.descriptor.id) },
+                        onCancel = { viewModel.cancel(row.descriptor.id) },
+                        onDelete = { viewModel.delete(row.descriptor.id) },
+                        onSwitch = { viewModel.switchTo(row.descriptor.id) },
+                    )
+                }
+            }
         }
     }
     state.askingNetworkFor?.let { modelId ->
@@ -98,8 +113,26 @@ private fun ModelRowCard(
             if (row.isActive) HydraTag("In use")
         }
         Text(d.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(6.dp))
+        HydraTag(d.specialty.label)
+        Text(
+            d.specialty.blurb,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(Modifier.height(8.dp))
         HydraKeyValue("Size", ByteFormat.human(d.sizeBytes))
+        HydraKeyValue("Licence", d.license)
+        d.licenseNote?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+        }
+        if (!row.fitsRam) {
+            Text(
+                "Needs at least ${d.minRamMb / 1024f} GB of memory, more than this phone has.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         HydraKeyValue("Status", stateLabel(row))
         if (row.state == ModelState.INSTALLED && row.localPath != null) {
             HydraKeyValue("On this phone", ByteFormat.human(d.installedSizeBytes))

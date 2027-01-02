@@ -32,6 +32,7 @@ class ModelsViewModel(
     private val downloads: ModelDownloads,
     private val freeStorageBytes: () -> Long,
     private val recommendedTier: ModelTier?,
+    private val ramMb: Int? = null,
 ) : ViewModel() {
 
     private val notice = MutableStateFlow<String?>(null)
@@ -60,6 +61,7 @@ class ModelsViewModel(
                     freeStorageBytes = freeStorageBytes(),
                     recommendedTier = recommendedTier,
                     live = live,
+                    ramMb = ramMb,
                 )
                 ModelsUiState(
                     rows = rows,

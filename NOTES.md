@@ -71,6 +71,22 @@ Nothing below is fully configured for a production release. Each item must be co
 ### Crash reporting
 - `core:monitoring` has no backend DSN. Opt-in reports currently go nowhere.
 
+### Models and prompt formatting
+- The catalogue holds nine models: three tiers, three specialties each. Sizes and SHA-256 values are
+  taken from Hugging Face LFS metadata for the exact Q4_K_M file and verified by the downloader.
+- Each family renders its own chat template (`ChatTemplates`), reproduced from the
+  `tokenizer.chat_template` stored in that GGUF. `llama_chat_apply_template` is explicitly *not* a
+  Jinja parser, so it cannot be relied on for the Qwen3.5 / SmolLM3 / LFM2 templates.
+- Thinking is disabled for Qwen3.5 and SmolLM3 by pre-filling an empty think block, which is how
+  their own templates express "off". Reasoning on a phone costs seconds before any answer appears.
+- Stop strings are per family and matched on the stream. Phi-3.5 ends a turn with `<|end|>`, which
+  is not its EOS token, so relying on end-of-generation alone let it run into an invented next turn.
+- Context is capped at 4096 tokens for every model regardless of what the weights support; the limit
+  is KV-cache memory on a phone.
+- llama.cpp stays pinned at b10232, which already knows `qwen35`, `qwen2`, `lfm2`, `smollm3`, `phi3`.
+- LFM2.5 is under LFM Open License v1.0, whose section 5 limits commercial use to entities below
+  US$10M annual revenue. See LICENSING.md; the picker shows the condition before download.
+
 ### Feature modules and app wiring
 - Feature screens exist and unit-test their pure logic; the UI itself has not been fully verified on a physical device.
 - Full `assembleDebug` requires `bash scripts/vendor-llama.sh` first (native sources are not committed).

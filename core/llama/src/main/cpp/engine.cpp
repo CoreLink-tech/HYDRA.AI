@@ -119,6 +119,11 @@ std::string Engine::generate(const std::string& prompt, const SampleOptions& opt
 
     llama_sampler_chain_params sparams = llama_sampler_chain_default_params();
     llama_sampler* chain = llama_sampler_chain_init(sparams);
+    // Penalties first, matching llama.cpp's own ordering: they reshape logits before sampling.
+    if (opts.repetitionPenalty > 1.0f && opts.repetitionWindow != 0) {
+        llama_sampler_chain_add(chain, llama_sampler_init_penalties(
+                                           opts.repetitionWindow, opts.repetitionPenalty, 0.0f, 0.0f));
+    }
     llama_sampler_chain_add(chain, llama_sampler_init_top_k(opts.topK));
     llama_sampler_chain_add(chain, llama_sampler_init_top_p(opts.topP, 1));
     llama_sampler_chain_add(chain, llama_sampler_init_temp(opts.temperature));

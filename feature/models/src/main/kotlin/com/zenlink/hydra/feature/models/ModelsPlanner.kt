@@ -25,6 +25,8 @@ data class ModelRow(
     val canSwitch: Boolean,
     /** Set while the job is queued but its network constraint is unmet, e.g. "Waiting for Wi-Fi". */
     val waiting: String? = null,
+    /** False when the phone's RAM is below this model's minimum. Tiers are not uniform any more. */
+    val fitsRam: Boolean = true,
 )
 
 object ModelsPlanner {
@@ -36,6 +38,8 @@ object ModelsPlanner {
         freeStorageBytes: Long,
         recommendedTier: ModelTier?,
         live: Map<String, DownloadBus.Snapshot> = emptyMap(),
+        /** Device RAM. Null means unknown, in which case nothing is filtered out. */
+        ramMb: Int? = null,
     ): List<ModelRow> = catalogue.map { d ->
         val rec = records[d.id]
         val snap = live[d.id]
@@ -52,6 +56,8 @@ object ModelsPlanner {
             else -> null
         }
         val installed = state == ModelState.INSTALLED
+        // Per model, not per tier: Advanced holds a 7.5 GB chat model and an 11.5 GB coder.
+        val fitsRam = ramMb == null || d.minRamMb <= ramMb
         ModelRow(
             descriptor = d,
             state = state,
@@ -63,15 +69,16 @@ object ModelsPlanner {
                 modelBytes = d.installedSizeBytes,
                 alreadyHaveBytes = if (installed) d.installedSizeBytes else 0L,
             ),
-            recommended = recommendedTier != null && d.tier == recommendedTier,
+            recommended = recommendedTier != null && d.tier == recommendedTier && fitsRam,
             isActive = d.id == activeModelId,
             // A job that is already queued must not offer a second start: that was how a blocked
-            // download looked permanently stuck.
-            canDownload = snap == null &&
+            // download looked permanently stuck. A model the phone cannot run is not offered either.
+            canDownload = fitsRam && snap == null &&
                 (state == ModelState.NOT_DOWNLOADED || state == ModelState.FAILED || state == ModelState.PAUSED),
             canDelete = installed && d.id != activeModelId,
             canSwitch = installed && d.id != activeModelId,
             waiting = if (snap?.phase == DownloadBus.Phase.WAITING_FOR_NETWORK) waitingLabel(snap?.reason) else null,
+            fitsRam = fitsRam,
         )
     }
 
